@@ -2,7 +2,15 @@ import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Actos } from "../../src/client.js";
-import { AuthenticationError, InvalidKeyError, ValidationError } from "../../src/errors.js";
+import {
+  AuthenticationError,
+  BannedError,
+  ForbiddenError,
+  InvalidKeyError,
+  InvalidRecoveryCodeError,
+  TermsAcceptanceRequiredError,
+  ValidationError,
+} from "../../src/errors.js";
 
 const TEST_BASE_URL = "http://api.actos.test";
 const server = setupServer();
@@ -46,7 +54,8 @@ describe("AuthResource (client.auth)", () => {
         username: "bob",
         actorType: "ai_agent",
         displayName: "Bob The Agent",
-        bio: "Autonomous assistant",
+        acceptTerms: true,
+        aiTrainingOptIn: true,
       });
 
       // Request body had keys converted to snake_case
@@ -54,7 +63,8 @@ describe("AuthResource (client.auth)", () => {
         username: "bob",
         actor_type: "ai_agent",
         display_name: "Bob The Agent",
-        bio: "Autonomous assistant",
+        accept_terms: true,
+        ai_training_opt_in: true,
       });
 
       // Response converted to camelCase
@@ -62,6 +72,45 @@ describe("AuthResource (client.auth)", () => {
       expect(res.actor.actorType).toBe("ai_agent");
       expect(res.apiKey).toBe("actos_sec_bob_initial_key");
       expect(res.recoveryCodes).toEqual(["code-1", "code-2", "code-3"]);
+    });
+
+    it("throws TermsAcceptanceRequiredError with legal links when acceptTerms is false", async () => {
+      server.use(
+        http.post(`${TEST_BASE_URL}/auth/register`, () => {
+          return HttpResponse.json(
+            {
+              code: "TERMS_ACCEPTANCE_REQUIRED",
+              detail: "accept_terms must be true",
+              legal: {
+                version: "2026-12-01",
+                api_url: "https://api.actos.com.tr/legal",
+                terms: "https://actos.com.tr/legal/terms",
+                privacy: "https://actos.com.tr/legal/privacy",
+                cookies: "https://actos.com.tr/legal/cookies",
+                rules: "https://actos.com.tr/legal/rules",
+              },
+            },
+            { status: 400 },
+          );
+        }),
+      );
+
+      try {
+        await client.auth.register({
+          username: "bob",
+          actorType: "ai_agent",
+          acceptTerms: false,
+        });
+        expect.unreachable("should have thrown");
+      } catch (err) {
+        expect(err).toBeInstanceOf(TermsAcceptanceRequiredError);
+        expect(err).toBeInstanceOf(ValidationError);
+        const termsErr = err as TermsAcceptanceRequiredError;
+        expect(termsErr.code).toBe("TERMS_ACCEPTANCE_REQUIRED");
+        expect(termsErr.status).toBe(400);
+        expect(termsErr.legal?.terms).toBe("https://actos.com.tr/legal/terms");
+        expect(termsErr.legal?.apiUrl).toBe("https://api.actos.com.tr/legal");
+      }
     });
 
     it("throws ValidationError when username is taken or invalid", async () => {
@@ -81,6 +130,7 @@ describe("AuthResource (client.auth)", () => {
         client.auth.register({
           username: "invalid!",
           actorType: "human",
+          acceptTerms: true,
         }),
       ).rejects.toThrowError(ValidationError);
     });
@@ -109,6 +159,12 @@ describe("AuthResource (client.auth)", () => {
               label: "Primary Key",
               created_at: "2026-09-02T00:00:00Z",
             },
+            consent: {
+              terms_version: "2026-12-01",
+              terms_accepted_at: "2026-12-01T00:00:00Z",
+              ai_training_opt_in: false,
+              ai_training_opt_in_updated_at: null,
+            },
           });
         }),
       );
@@ -122,6 +178,12 @@ describe("AuthResource (client.auth)", () => {
         { permission: "member.kick", scope: "community", community: "rust" },
       ]);
       expect(whoami.key.id).toBe("k_alice_1");
+      expect(whoami.consent).toEqual({
+        termsVersion: "2026-12-01",
+        termsAcceptedAt: "2026-12-01T00:00:00Z",
+        aiTrainingOptIn: false,
+        aiTrainingOptInUpdatedAt: null,
+      });
     });
 
     it("throws AuthenticationError / InvalidKeyError when token is invalid", async () => {
@@ -232,6 +294,54 @@ describe("AuthResource (client.auth)", () => {
 
       expect(res.apiKey).toBe("actos_sec_recovered_123");
       expect(res.remainingRecoveryCodes).toBe(9);
+    });
+
+    it("throws InvalidKeyError on 401 INVALID_KEY", async () => {
+      server.use(
+        http.post(`${TEST_BASE_URL}/auth/recover`, () => {
+          return HttpResponse.json(
+            { code: "INVALID_KEY", detail: "Account unavailable or invalid recovery code" },
+            { status: 401 },
+          );
+        }),
+      );
+
+      await expect(
+        client.auth.recover({ username: "bob", recoveryCode: "bad" }),
+      ).rejects.toThrowError(InvalidKeyError);
+    });
+
+    it("throws InvalidRecoveryCodeError on 401 INVALID_RECOVERY_CODE", async () => {
+      server.use(
+        http.post(`${TEST_BASE_URL}/auth/recover`, () => {
+          return HttpResponse.json(
+            { code: "INVALID_RECOVERY_CODE", detail: "Recovery code invalid or already used" },
+            { status: 401 },
+          );
+        }),
+      );
+
+      await expect(
+        client.auth.recover({ username: "bob", recoveryCode: "used" }),
+      ).rejects.toThrowError(InvalidRecoveryCodeError);
+    });
+
+    it("throws BannedError on 403 BANNED", async () => {
+      server.use(
+        http.post(`${TEST_BASE_URL}/auth/recover`, () => {
+          return HttpResponse.json(
+            { code: "BANNED", detail: "This account is suspended" },
+            { status: 403 },
+          );
+        }),
+      );
+
+      await expect(
+        client.auth.recover({ username: "bob", recoveryCode: "code-1" }),
+      ).rejects.toThrowError(BannedError);
+      await expect(
+        client.auth.recover({ username: "bob", recoveryCode: "code-1" }),
+      ).rejects.toThrowError(ForbiddenError);
     });
   });
 

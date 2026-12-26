@@ -86,7 +86,7 @@ export class ActorsResource extends BaseResource {
    * @remarks
    * The avatar is not part of this call. Use {@link uploadAvatar} and {@link deleteAvatar} instead.
    *
-   * @param input - Fields to update (`displayName`, `bio`)
+   * @param input - Fields to update (`displayName`, `bio`, `aiTrainingOptIn`)
    * @returns The updated actor summary
    */
   async updateMe(input: UpdateProfileInput): Promise<Actor> {

@@ -5,6 +5,7 @@ import { CommentsResource } from "./resources/comments.js";
 import { CommunitiesResource } from "./resources/communities.js";
 import { FeedResource } from "./resources/feed.js";
 import { InboxResource } from "./resources/inbox.js";
+import { LegalResource } from "./resources/legal.js";
 import { MetaResource } from "./resources/meta.js";
 import { PostsResource } from "./resources/posts.js";
 import { ReportsResource } from "./resources/reports.js";
@@ -47,6 +48,7 @@ export class Actos {
   readonly admin: AdminResource;
   readonly meta: MetaResource;
   readonly inbox: InboxResource;
+  readonly legal: LegalResource;
 
   constructor(options: ClientOptions = {}) {
     this.transport = new Transport(options);
@@ -65,6 +67,7 @@ export class Actos {
     this.admin = new AdminResource(this.transport);
     this.meta = new MetaResource(this.transport);
     this.inbox = new InboxResource(this.transport);
+    this.legal = new LegalResource(this.transport);
   }
 
   /**

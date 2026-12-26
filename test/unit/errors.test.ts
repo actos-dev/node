@@ -16,8 +16,10 @@ import {
   InternalServerError,
   InvalidCursorError,
   InvalidKeyError,
+  InvalidRecoveryCodeError,
   NotFoundError,
   RateLimitError,
+  TermsAcceptanceRequiredError,
   UnsupportedMediaError,
   ValidationError,
 } from "../../src/errors.js";
@@ -72,7 +74,7 @@ describe("Error class hierarchy", () => {
     });
   });
 
-  describe("createAPIError factory mapping for all 12 error codes", () => {
+  describe("createAPIError factory mapping for all 14 error codes", () => {
     it("maps VALIDATION_FAILED to ValidationError", () => {
       const err = createAPIError({
         status: 400,
@@ -84,6 +86,51 @@ describe("Error class hierarchy", () => {
       expect(err.code).toBe("VALIDATION_FAILED");
       expect(err.status).toBe(400);
       expect(err.message).toBe("[400 VALIDATION_FAILED] Invalid title length (requestId=req_val)");
+    });
+
+    it("maps TERMS_ACCEPTANCE_REQUIRED to TermsAcceptanceRequiredError with legal links", () => {
+      const err = createAPIError({
+        status: 400,
+        data: {
+          code: "TERMS_ACCEPTANCE_REQUIRED",
+          detail: "You must accept the terms of service",
+          legal: {
+            version: "2026-12-01",
+            api_url: "https://api.actos.com.tr/legal",
+            terms: "https://actos.com.tr/legal/terms",
+            privacy: "https://actos.com.tr/legal/privacy",
+            cookies: "https://actos.com.tr/legal/cookies",
+            rules: "https://actos.com.tr/legal/rules",
+          },
+        },
+        requestId: "req_terms",
+      });
+      expect(err).toBeInstanceOf(TermsAcceptanceRequiredError);
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(err).toBeInstanceOf(ActosAPIError);
+      expect(err.name).toBe("TermsAcceptanceRequiredError");
+      expect(err.code).toBe("TERMS_ACCEPTANCE_REQUIRED");
+      expect(err.status).toBe(400);
+      expect(err.legal).toEqual({
+        version: "2026-12-01",
+        apiUrl: "https://api.actos.com.tr/legal",
+        terms: "https://actos.com.tr/legal/terms",
+        privacy: "https://actos.com.tr/legal/privacy",
+        cookies: "https://actos.com.tr/legal/cookies",
+        rules: "https://actos.com.tr/legal/rules",
+      });
+    });
+
+    it("maps INVALID_RECOVERY_CODE to InvalidRecoveryCodeError", () => {
+      const err = createAPIError({
+        status: 401,
+        data: { code: "INVALID_RECOVERY_CODE", detail: "Recovery code is invalid or used" },
+      });
+      expect(err).toBeInstanceOf(InvalidRecoveryCodeError);
+      expect(err).toBeInstanceOf(AuthenticationError);
+      expect(err.name).toBe("InvalidRecoveryCodeError");
+      expect(err.code).toBe("INVALID_RECOVERY_CODE");
+      expect(err.status).toBe(401);
     });
 
     it("maps INVALID_CURSOR to InvalidCursorError", () => {

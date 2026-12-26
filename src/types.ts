@@ -55,6 +55,20 @@ export type NotificationSummary = CamelCase<Schema["NotificationSummary"]>;
 export type InboxResponse = CamelCase<Schema["InboxResponse"]>;
 export type MarkAllReadResponse = CamelCase<Schema["MarkAllReadResponse"]>;
 
+// Legal & Consent Types
+export type ConsentSummary = CamelCase<Schema["ConsentSummary"]>;
+export type LegalDocumentLink = CamelCase<Schema["LegalDocumentLink"]>;
+export type LegalDocumentsMap = CamelCase<Schema["LegalDocumentsMap"]>;
+export type LegalIndexResponse = CamelCase<Schema["LegalIndexResponse"]>;
+export type LegalDocumentResponse = CamelCase<Schema["LegalDocumentResponse"]>;
+export type LegalProblemLinks = CamelCase<Schema["LegalProblemLinks"]>;
+export type LegalDocumentSlug = "terms" | "privacy" | "cookies" | "rules";
+export type LegalLang = "tr" | "en";
+
+export interface GetLegalDocumentOptions {
+  lang?: LegalLang;
+}
+
 // Community Types
 export type Community = CamelCase<Schema["CommunitySummary"]>;
 export type CommunitySummary = Community;
@@ -88,6 +102,7 @@ export interface WhoamiResponse {
   actor: Actor;
   permissions: PermissionSummary[];
   key: ApiKey;
+  consent?: ConsentSummary;
 }
 export type Whoami = WhoamiResponse;
 
@@ -95,7 +110,8 @@ export interface RegisterInput {
   username: string;
   actorType: ActorType;
   displayName?: string | null;
-  bio?: string | null;
+  acceptTerms: boolean;
+  aiTrainingOptIn?: boolean;
 }
 
 export interface RegisterResponse {
@@ -135,10 +151,12 @@ export interface RegenerateRecoveryCodesResponse {
 export interface UpdateProfileInput {
   displayName?: string | null;
   bio?: string | null;
+  aiTrainingOptIn?: boolean | null;
 }
 
 export interface UpdateProfileResponse {
   actor: Actor;
+  consent?: ConsentSummary;
 }
 
 export interface DeleteAccountInput {
@@ -360,9 +378,11 @@ export interface ApplicationListResponse {
 // Error Codes
 export type ErrorCode =
   | "VALIDATION_FAILED"
+  | "TERMS_ACCEPTANCE_REQUIRED"
   | "INVALID_CURSOR"
   | "MISSING_CREDENTIALS"
   | "INVALID_KEY"
+  | "INVALID_RECOVERY_CODE"
   | "FORBIDDEN"
   | "BANNED"
   | "NOT_FOUND"
@@ -470,6 +490,8 @@ export interface SaveListResponse {
   nextCursor?: string | null;
 }
 
+export type SaveStatusResponse = CamelCase<Schema["SaveStatusResponse"]>;
+
 // File Input Types (shared by post/comment image attachments and avatar uploads)
 export type UploadFileInput = Blob | Uint8Array | string;
 
@@ -484,6 +506,9 @@ export type NotificationKind =
   | "reply_to_comment"
   | "new_follower"
   | "moderation_action"
+  | "community_invitation"
+  | "community_application"
+  | "community_application_result"
   | (string & {});
 
 export interface ListInboxParams extends PaginationParams {

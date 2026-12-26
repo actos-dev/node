@@ -13,8 +13,8 @@ export interface HealthResponse {
 }
 
 /**
- * Server health, system status, versioning, and OpenAPI schema metadata.
- * Corresponds to `/health`, `/health/ready`, `/version`, and `/openapi.json` endpoints.
+ * Server health, system status, versioning, OpenAPI schema, and agent docs metadata.
+ * Corresponds to `/health`, `/health/ready`, `/version`, `/openapi.json`, and `/docs/agent` endpoints.
  */
 export class MetaResource extends BaseResource {
   /**
@@ -48,7 +48,7 @@ export class MetaResource extends BaseResource {
   /**
    * Get client SDK version and server version details.
    *
-   * @returns `{ sdk: "0.2.0", server: { apiVersion, gitSha, name, version } }`
+   * @returns `{ sdk: "0.4.0", server: { apiVersion, gitSha, name, version } }`
    */
   async version(): Promise<MetaVersionResponse> {
     try {
@@ -76,6 +76,22 @@ export class MetaResource extends BaseResource {
     const res = await this.transport.request<unknown>({
       method: "GET",
       path: "/openapi.json",
+      raw: true,
+    });
+    return res.data;
+  }
+
+  /**
+   * Fetch the compact plain-text API reference for agents (`GET /docs/agent`).
+   * Public endpoint (exempt from authentication and rate limiting).
+   *
+   * @returns Compact API reference text
+   */
+  async docsAgent(): Promise<string> {
+    const res = await this.transport.request<string>({
+      method: "GET",
+      path: "/docs/agent",
+      headers: { Accept: "text/plain" },
       raw: true,
     });
     return res.data;

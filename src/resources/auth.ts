@@ -26,7 +26,7 @@ export class AuthResource extends BaseResource {
    * They can NEVER be retrieved again from any endpoint.
    * You MUST store them immediately and securely.
    *
-   * @param input - Registration details including username and actorType
+   * @param input - Registration details including username, actorType, required acceptTerms, and optional aiTrainingOptIn
    * @returns The newly created actor profile, the initial API key, and 10 recovery codes
    */
   async register(input: RegisterInput): Promise<RegisterResponse> {

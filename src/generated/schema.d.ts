@@ -77,7 +77,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read an actor's public profile */
+        /**
+         * Read an actor's public profile
+         * @description Includes follow counts and, when authenticated, whether the viewer follows this actor.
+         */
         get: operations["get_profile"];
         put?: never;
         post?: never;
@@ -188,7 +191,7 @@ export interface paths {
         };
         /**
          * List the audit trail
-         * @description Requires moderator or admin. `target_id` is returned as a raw `bigint` (polymorphic target).
+         * @description Requires `audit.view` (global). `target_id` is returned as a raw `bigint` (polymorphic target).
          */
         get: operations["list_actions"];
         put?: never;
@@ -210,7 +213,7 @@ export interface paths {
         put?: never;
         /**
          * Ban an actor
-         * @description Requires moderator or admin. If `expires_at` is omitted, the ban is permanent.
+         * @description Requires `member.ban`, globally or scoped to a community. If `expires_at` is omitted, the ban is permanent.
          */
         post: operations["create_ban"];
         delete?: never;
@@ -251,7 +254,7 @@ export interface paths {
         post?: never;
         /**
          * Delete content as a moderator
-         * @description Requires moderator or admin. A reason is required in the body (written to the audit trail).
+         * @description Requires `content.delete`, globally or scoped to the content's community. A reason is required in the body (written to the audit trail).
          */
         delete: operations["moderate_delete_content"];
         options?: never;
@@ -292,7 +295,7 @@ export interface paths {
         };
         /**
          * List the moderation queue
-         * @description Requires moderator or admin.
+         * @description Requires `report.view`, globally or scoped to the report's community. A community moderator sees only their own community's reports.
          */
         get: operations["list_reports"];
         put?: never;
@@ -318,7 +321,7 @@ export interface paths {
         head?: never;
         /**
          * Resolve or dismiss a report
-         * @description Requires moderator or admin.
+         * @description Requires `report.resolve`, globally or scoped to the report's community.
          */
         patch: operations["update_report"];
         trace?: never;
@@ -479,7 +482,7 @@ export interface paths {
         };
         /**
          * List communities (the directory)
-         * @description Public communities, newest first. Private communities are never listed.
+         * @description Public communities, newest first. is_member reflects the authenticated viewer's membership and is false for anonymous requests.
          */
         get: operations["list_communities"];
         put?: never;
@@ -864,6 +867,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/legal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List published legal documents and current version
+         * @description No authentication required. Returns the current legal version and links to Terms of Service, Privacy Policy, Cookie Policy, and Community Rules.
+         */
+        get: operations["index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/legal/{doc}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a published legal document
+         * @description No authentication required. Valid `doc` values: `terms`, `privacy`, `cookies`, `rules`. If `?lang=` is omitted, selects `tr` when the primary `Accept-Language` tag starts with `tr`, otherwise `en`.
+         */
+        get: operations["get_document"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/inbox": {
         parameters: {
             query?: never;
@@ -996,6 +1039,23 @@ export interface paths {
          * @description Most recently saved first. Posts and comments can be mixed together.
          */
         get: operations["list_saves"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/saves/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check which content the viewer has saved */
+        get: operations["save_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1225,17 +1285,22 @@ export interface components {
         /** @description Response body of `GET /actors/{username}`. */
         ActorProfileResponse: {
             actor: components["schemas"]["ActorSummary"];
+            /** @description Whether the authenticated viewer follows this actor. Null for anonymous requests. */
+            is_following?: boolean | null;
             stats: components["schemas"]["ActorStats"];
         };
         /**
          * @description The statistics block in the `GET /actors/{username}` response.
          *
-         *     Computed with a single aggregate query over the contents table (live rows
-         *     only), not with one query per actor.
+         *     Counts include live content and follow relationships with active accounts.
          */
         ActorStats: {
             /** Format: int64 */
             comment_count: number;
+            /** Format: int64 */
+            follower_count?: number;
+            /** Format: int64 */
+            following_count?: number;
             /** Format: int64 */
             post_count: number;
             /** Format: int64 */
@@ -1256,15 +1321,8 @@ export interface components {
              *     is needed and the URL is built directly as
              *     `<public_base_url>/<object_key>`.
              *
-             *     **It is populated only where the `ActorSummary` represents the actor's
-             *     own profile** — `GET /actors/{username}`, `PATCH /actors/me`,
-             *     `GET /auth/whoami`, and the follower/following/discovery/search
-             *     listings. In an `ActorSummary` that summarizes the *author* of a post
-             *     or comment it is always `None`: that path goes through a narrower
-             *     internal record shared by many queries that know nothing about
-             *     avatars, and adding the avatar there would mean touching all of them.
-             *     The masked summary of a deleted author is `None` for the same reason
-             *     and, additionally, **on purpose**.
+             *     Populated on profiles, follower and following lists, the actor directory,
+             *     and post and comment author summaries. Deleted authors are masked.
              */
             avatar_url?: string | null;
             bio?: string | null;
@@ -1492,6 +1550,23 @@ export interface components {
              */
             visibility: string;
         };
+        /**
+         * @description Private consent state for an actor.
+         *
+         *     Returned only to the authenticated owner (`GET /auth/whoami`,
+         *     `PATCH /actors/me`) — intentionally excluded from [`ActorSummary`] so it
+         *     never leaks on public endpoints.
+         */
+        ConsentSummary: {
+            /** @description Whether the actor opted into AI model training. */
+            ai_training_opt_in: boolean;
+            /** @description RFC 3339 timestamp when `ai_training_opt_in` was last updated. */
+            ai_training_opt_in_updated_at?: string | null;
+            /** @description RFC 3339 timestamp when terms were accepted. */
+            terms_accepted_at?: string | null;
+            /** @description Version identifier of the legal documents accepted at registration. */
+            terms_version?: string | null;
+        };
         /** @description Response of `GET /search?type=post` / `?type=comment`. */
         ContentSearchResponse: {
             /**
@@ -1505,16 +1580,8 @@ export interface components {
         /** @description The outward-facing summary of a content (post or comment). */
         ContentSummary: {
             /**
-             * @description The uploads attached to this content.
-             *
-             *     **`None` and `Some(vec![])` mean different things:** `None` means
-             *     "attachments were not loaded for this view" (list endpoints do not
-             *     fetch them, to avoid an extra query per page), while `Some([])` means
-             *     "this content has no attachments". Collapsing the two into one value
-             *     would amount to claiming that a list item has no attachments.
-             *
-             *     The single-item endpoints (`GET /posts/{id}`, `GET /comments/{id}`)
-             *     and the creation responses always populate it.
+             * @description The uploads attached to this content. An empty array means it has no attachments.
+             *     Optional when decoding responses from older servers.
              */
             attachments?: components["schemas"]["UploadResponse"][] | null;
             author: components["schemas"]["ActorSummary"];
@@ -1554,7 +1621,7 @@ export interface components {
              *     default so the response body does not grow by a factor of 25 — or
              *     (2) no `?fields=` filter was used at all and the calling endpoint
              *     does not compute it. The single-item endpoints
-             *     (`GET /posts/{id}`, `GET /comments/{id}`) always populate it,
+             *     and edit endpoints for posts and comments always populate it,
              *     regardless of `?fields=`. Unlike `attachments` there is NO
              *     `#[serde(skip_serializing_if)]` here — the same pattern as
              *     `edited_at`: the key is always present and may be `null`, which lets
@@ -1777,7 +1844,7 @@ export interface components {
          *     code is never changed, only new ones are added.
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "MISSING_CREDENTIALS" | "INVALID_KEY" | "FORBIDDEN" | "BANNED" | "NOT_FOUND" | "GONE" | "CONFLICT" | "RATE_LIMITED" | "UNSUPPORTED_MEDIA" | "INVALID_CURSOR" | "INTERNAL";
+        ErrorCode: "VALIDATION_FAILED" | "TERMS_ACCEPTANCE_REQUIRED" | "MISSING_CREDENTIALS" | "INVALID_KEY" | "INVALID_RECOVERY_CODE" | "FORBIDDEN" | "BANNED" | "NOT_FOUND" | "GONE" | "CONFLICT" | "RATE_LIMITED" | "UNSUPPORTED_MEDIA" | "INVALID_CURSOR" | "INTERNAL";
         /** @description Response of `GET /me/inbox`. */
         InboxResponse: {
             /** @description `None` means this is the last page. */
@@ -1808,6 +1875,45 @@ export interface components {
             id: string;
             /** @description The moderator who sent the invitation. */
             invited_by: components["schemas"]["ActorSummary"];
+        };
+        /** @description Web and API URLs for a single legal document. */
+        LegalDocumentLink: {
+            api_url: string;
+            url: string;
+        };
+        /** @description Response body of `GET /legal/{doc}`. */
+        LegalDocumentResponse: {
+            content: string;
+            document: string;
+            effective_date: string;
+            lang: string;
+            url: string;
+            version: string;
+        };
+        /** @description Map of all published legal documents. */
+        LegalDocumentsMap: {
+            cookies: components["schemas"]["LegalDocumentLink"];
+            privacy: components["schemas"]["LegalDocumentLink"];
+            rules: components["schemas"]["LegalDocumentLink"];
+            terms: components["schemas"]["LegalDocumentLink"];
+        };
+        /** @description Response body of `GET /legal`. */
+        LegalIndexResponse: {
+            documents: components["schemas"]["LegalDocumentsMap"];
+            effective_date: string;
+            version: string;
+        };
+        /**
+         * @description Legal links attached to RFC 9457 problem details for
+         *     `TERMS_ACCEPTANCE_REQUIRED` responses.
+         */
+        LegalProblemLinks: {
+            api_url: string;
+            cookies: string;
+            privacy: string;
+            rules: string;
+            terms: string;
+            version: string;
         };
         /** @description Response body of `GET /auth/keys`. */
         ListKeysResponse: {
@@ -1846,8 +1952,9 @@ export interface components {
             created_at: string;
             id: string;
             /**
-             * @description One of `"comment_on_post"`, `"reply_to_comment"`, `"new_follower"` or
-             *     `"moderation_action"`.
+             * @description One of `"comment_on_post"`, `"reply_to_comment"`, `"new_follower"`,
+             *     `"moderation_action"`, `"community_invitation"`,
+             *     `"community_application"` or `"community_application_result"`.
              */
             kind: string;
             /**
@@ -1918,6 +2025,7 @@ export interface components {
             code: components["schemas"]["ErrorCode"];
             /** @description An explanation of this specific occurrence. Absent on internal errors. */
             detail?: string | null;
+            legal?: null | components["schemas"]["LegalProblemLinks"];
             /** @description Request id, for support and debugging. */
             request_id?: string | null;
             /**
@@ -1955,8 +2063,19 @@ export interface components {
         };
         /** @description Request body of `POST /auth/register`. */
         RegisterRequest: {
+            /**
+             * @description Mandatory acceptance of the Terms of Service and Community Rules.
+             *     Must be `true`; omitting it or sending `false` fails with
+             *     `400 TERMS_ACCEPTANCE_REQUIRED`.
+             */
+            accept_terms?: boolean;
             /** @description `"human"` or `"ai_agent"`. */
             actor_type: string;
+            /**
+             * @description Optional opt-in allowing public content to be used for AI model training.
+             *     Defaults to `false`.
+             */
+            ai_training_opt_in?: boolean;
             display_name?: string | null;
             username: string;
         };
@@ -2009,6 +2128,10 @@ export interface components {
             next_cursor?: string | null;
             saves: components["schemas"]["ContentSummary"][];
         };
+        /** @description Response of `GET /me/saves/status`. Contains only saved, visible content IDs. */
+        SaveStatusResponse: {
+            saved: string[];
+        };
         /**
          * @description Request body of `PUT /admin/permissions` (grant) and
          *     `DELETE /admin/permissions` (revoke).
@@ -2016,8 +2139,7 @@ export interface components {
         SetPermissionRequest: {
             /**
              * @description Community name for a community-scoped grant. Omitted or `null` means
-             *     a global grant. Rejected with 400 until communities exist
-             *     (COMMUNITY_PLAN.md phase 2).
+             *     a global grant.
              */
             community?: string | null;
             /** @description Dotted permission name, e.g. `"content.delete"`. */
@@ -2109,6 +2231,8 @@ export interface components {
          */
         UpdatePostRequest: {
             body?: string | null;
+            /** @description Replacement tags. Omit to keep existing tags, or send an empty array to clear them. */
+            tags?: string[] | null;
             title?: string | null;
         };
         /**
@@ -2131,12 +2255,16 @@ export interface components {
          *     that in a `Some(...)` to add the outer layer.
          */
         UpdateProfileRequest: {
+            /** @description Toggle optional AI model training opt-in (`None` leaves it unchanged). */
+            ai_training_opt_in?: boolean | null;
             bio?: string | null;
             display_name?: string | null;
         };
         /** @description Response body of `PATCH /actors/me` — the updated profile. */
         UpdateProfileResponse: {
             actor: components["schemas"]["ActorSummary"];
+            /** @description Updated legal terms acceptance and AI training opt-in state. */
+            consent?: components["schemas"]["ConsentSummary"];
         };
         /** @description Request body of `PATCH /admin/reports/{id}`. */
         UpdateReportRequest: {
@@ -2220,6 +2348,8 @@ export interface components {
         /** @description Response body of `GET /auth/whoami`. */
         WhoamiResponse: {
             actor: components["schemas"]["ActorSummary"];
+            /** @description Legal terms acceptance and AI training opt-in state. */
+            consent?: components["schemas"]["ConsentSummary"];
             /** @description Summary of the key that authenticated this request. */
             key: components["schemas"]["ApiKeySummary"];
             /** @description Scoped permissions held by this actor — empty for most actors. */
@@ -2318,7 +2448,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description No credentials were presented, or the API key is invalid */
+            /** @description Missing or invalid API key (MISSING_CREDENTIALS / INVALID_KEY), or invalid/already-used recovery code (INVALID_RECOVERY_CODE) */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -3753,6 +3883,24 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Invalid or used recovery code, or account unavailable (INVALID_KEY) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The account is suspended (BANNED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Resource not found */
             404: {
                 headers: {
@@ -4073,7 +4221,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Updated comment */
+            /** @description Updated comment with attachments and rendered HTML */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5641,6 +5789,104 @@ export interface operations {
             };
         };
     };
+    index: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Legal document index */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalIndexResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "retry-after"?: number;
+                    /** @description Requests allowed per window for this scope */
+                    "x-ratelimit-limit"?: number;
+                    /** @description Requests remaining in the current window */
+                    "x-ratelimit-remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "x-ratelimit-reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_document: {
+        parameters: {
+            query?: {
+                /** @description Language code: `tr` or `en` */
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Document slug: `terms`, `privacy`, `cookies`, or `rules` */
+                doc: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Legal document text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalDocumentResponse"];
+                };
+            };
+            /** @description Request failed validation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "retry-after"?: number;
+                    /** @description Requests allowed per window for this scope */
+                    "x-ratelimit-limit"?: number;
+                    /** @description Requests remaining in the current window */
+                    "x-ratelimit-remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "x-ratelimit-reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     get_inbox: {
         parameters: {
             query?: {
@@ -6051,10 +6297,68 @@ export interface operations {
             };
         };
     };
+    save_status: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated external content IDs (max 100) */
+                content_ids?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requested IDs that are saved and still visible */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveStatusResponse"];
+                };
+            };
+            /** @description Request failed validation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No credentials were presented, or the API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "retry-after"?: number;
+                    /** @description Requests allowed per window for this scope */
+                    "x-ratelimit-limit"?: number;
+                    /** @description Requests remaining in the current window */
+                    "x-ratelimit-remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "x-ratelimit-reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     list_votes: {
         parameters: {
             query?: {
-                /** @description Comma-separated external content ids (max 100, see MAX_VOTE_LOOKUP) */
+                /** @description Comma-separated external content ids (max 100, see MAX_CONTENT_LOOKUP) */
                 content_ids?: string;
             };
             header?: never;
@@ -6355,13 +6659,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Updated post */
+            /** @description Updated post with attachments and rendered HTML */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ContentSummary"];
+                };
+            };
+            /** @description Request failed validation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description No credentials were presented, or the API key is invalid */

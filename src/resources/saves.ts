@@ -1,5 +1,11 @@
 import { type AsyncPaginator, createAsyncIterable } from "../pagination.js";
-import type { ListSavesParams, Page, Post, SaveListResponse } from "../types.js";
+import type {
+  ListSavesParams,
+  Page,
+  Post,
+  SaveListResponse,
+  SaveStatusResponse,
+} from "../types.js";
 import { stringCamelToSnake } from "../utils/case.js";
 import { BaseResource } from "./base.js";
 
@@ -69,6 +75,29 @@ export class SavesResource extends BaseResource {
       items: res.data.saves as unknown as Pick<Post, F>[],
       nextCursor: res.data.nextCursor ?? null,
     };
+  }
+
+  /**
+   * Check which of the given content IDs the authenticated actor has saved.
+   * Requires authentication `[A]`.
+   *
+   * @param contentIds - Content IDs to check (max 100)
+   * @returns Object containing `saved`, the subset of IDs that are saved and visible
+   */
+  async status(contentIds: string[]): Promise<SaveStatusResponse> {
+    const query: Record<string, unknown> = {};
+
+    if (contentIds.length > 0) {
+      query.content_ids = contentIds.join(",");
+    }
+
+    const res = await this.transport.request<SaveStatusResponse>({
+      method: "GET",
+      path: "/me/saves/status",
+      query,
+    });
+
+    return res.data;
   }
 
   /**

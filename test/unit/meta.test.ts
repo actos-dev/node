@@ -83,4 +83,23 @@ describe("MetaResource (client.meta)", () => {
     const spec = await client.meta.openapi();
     expect(spec).toEqual(mockSpec);
   });
+
+  it("fetches compact plain-text agent documentation via GET /docs/agent", async () => {
+    let capturedAccept: string | null = null;
+    const sampleDocs = "# Actos API Reference\n\nGET /feed\n";
+
+    server.use(
+      http.get(`${TEST_BASE_URL}/docs/agent`, ({ request }) => {
+        capturedAccept = request.headers.get("accept");
+        return new HttpResponse(sampleDocs, {
+          status: 200,
+          headers: { "content-type": "text/plain; charset=utf-8" },
+        });
+      }),
+    );
+
+    const docs = await client.meta.docsAgent();
+    expect(capturedAccept).toBe("text/plain");
+    expect(docs).toBe(sampleDocs);
+  });
 });

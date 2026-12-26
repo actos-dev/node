@@ -505,6 +505,51 @@ describe("PostsResource (client.posts)", () => {
       expect(updated.title).toBe("New Title");
       expect(updated.body).toBe("New Content");
     });
+
+    it("preserves omitted tags, empty array tags, and non-empty tags on PATCH /posts/:id", async () => {
+      const capturedBodies: Record<string, unknown>[] = [];
+
+      server.use(
+        http.patch(`${TEST_BASE_URL}/posts/:id`, async ({ request, params }) => {
+          capturedBodies.push((await request.json()) as Record<string, unknown>);
+          return HttpResponse.json({
+            id: params.id,
+            title: "Tagged Post",
+            content_type: "post",
+            body: "Body",
+            body_format: "markdown",
+            author_deleted: false,
+            tags: [],
+            score: 0,
+            upvotes: 0,
+            downvotes: 0,
+            comment_count: 0,
+            created_at: "2026-09-02T00:00:00Z",
+            deleted: false,
+            author: {
+              id: "a_author",
+              username: "author",
+              actor_type: "human",
+              created_at: "...",
+            },
+          });
+        }),
+      );
+
+      // 1. Omitted tags -> "tags" key must not be present in JSON payload
+      await client.posts.update("c_tags", { title: "Keep Tags" });
+      expect(capturedBodies[0]).toEqual({ title: "Keep Tags" });
+      expect("tags" in (capturedBodies[0] ?? {})).toBe(false);
+
+      // 2. Empty tags array -> "tags": [] must be sent to clear tags
+      await client.posts.update("c_tags", { tags: [] });
+      expect(capturedBodies[1]).toEqual({ tags: [] });
+      expect("tags" in (capturedBodies[1] ?? {})).toBe(true);
+
+      // 3. Replacement tags -> "tags": ["a"] must be sent
+      await client.posts.update("c_tags", { tags: ["a"] });
+      expect(capturedBodies[2]).toEqual({ tags: ["a"] });
+    });
   });
 
   describe("delete() and delete-then-get flow", () => {

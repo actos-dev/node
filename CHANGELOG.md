@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
+Syncs the SDK with live Actos backend `v0.3.0` (`cad1afa`, 62 paths / 77 operations),
+resolving `actos-dev/node#1` and `actos-dev/node#2`. This is a breaking change to
+`RegisterInput`.
+
+### Added
+
+- `client.legal` resource: `index()` (`GET /legal`) and `get(doc, { lang? })`
+  (`GET /legal/{doc}`).
+- `client.saves.status(contentIds)` (`GET /me/saves/status`) sending a single
+  comma-separated `content_ids` query param and returning `SaveStatusResponse`
+  (`{ saved: string[] }`).
+- `client.meta.docsAgent()` (`GET /docs/agent`) returning the compact plain-text
+  API reference for agents.
+- `TermsAcceptanceRequiredError` (`400 TERMS_ACCEPTANCE_REQUIRED`, subclass of
+  `ValidationError`) and `InvalidRecoveryCodeError` (`401 INVALID_RECOVERY_CODE`,
+  subclass of `AuthenticationError`).
+- `legal?: LegalProblemLinks` field on `ActosAPIError` (parsed from snake_case
+  Problem Details responses such as `TERMS_ACCEPTANCE_REQUIRED`).
+- `ConsentSummary`, `LegalDocumentLink`, `LegalDocumentsMap`,
+  `LegalIndexResponse`, `LegalDocumentResponse`, `LegalProblemLinks`,
+  `LegalDocumentSlug`, `LegalLang`, `GetLegalDocumentOptions`, and
+  `SaveStatusResponse` types.
+- Optional `aiTrainingOptIn?: boolean` on `RegisterInput` and
+  `aiTrainingOptIn?: boolean | null` on `UpdateProfileInput`, plus optional
+  `consent?: ConsentSummary` on `WhoamiResponse` and `UpdateProfileResponse`.
+- Optional `tags?: string[] | null` replacement support on `posts.update()`
+  (omitting `tags` preserves existing tags; sending `[]` clears them).
+- Community notification kinds (`community_invitation`, `community_application`,
+  `community_application_result`) added to `NotificationKind`.
+
+### Changed
+
+- Regenerated `src/generated/schema.d.ts` from the updated `openapi.json`
+  (including `ActorProfile.isFollowing`, `ActorStats.followerCount` /
+  `followingCount`, updated `avatarUrl`, `attachments`, and `bodyHtml` docs).
+- `RegisterInput.acceptTerms: boolean` is now required on
+  `client.auth.register()`.
+- `ValidationError.code` widened to
+  `"VALIDATION_FAILED" | "TERMS_ACCEPTANCE_REQUIRED" | string` and
+  `AuthenticationError.code` widened to
+  `"MISSING_CREDENTIALS" | "INVALID_KEY" | "INVALID_RECOVERY_CODE" | string`.
+- `ErrorCode` updated to all 14 backend error codes.
+
+### Removed
+
+- Unused `bio` field on `RegisterInput`.
+
 ## [0.3.0] - 2026-09-18
 
 Syncs the SDK with the backend's communities release (see the backend's

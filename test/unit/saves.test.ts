@@ -158,4 +158,45 @@ describe("SavesResource (client.saves)", () => {
       expect(titles).toEqual(["Saved 1", "Saved 2"]);
     });
   });
+
+  describe("status()", () => {
+    it("checks save status with comma-separated content_ids and returns saved IDs", async () => {
+      let capturedContentIds: string | null = null;
+      let capturedParamCount = 0;
+
+      server.use(
+        http.get(`${TEST_BASE_URL}/me/saves/status`, ({ request }) => {
+          const url = new URL(request.url);
+          capturedContentIds = url.searchParams.get("content_ids");
+          capturedParamCount = url.searchParams.getAll("content_ids").length;
+
+          return HttpResponse.json({
+            saved: ["c_saved_a", "c_saved_c"],
+          });
+        }),
+      );
+
+      const res = await client.saves.status(["c_saved_a", "c_unsaved_b", "c_saved_c"]);
+
+      expect(capturedParamCount).toBe(1);
+      expect(capturedContentIds).toBe("c_saved_a,c_unsaved_b,c_saved_c");
+      expect(res).toEqual({ saved: ["c_saved_a", "c_saved_c"] });
+    });
+
+    it("omits content_ids query param when called with an empty array", async () => {
+      let hasParam = true;
+
+      server.use(
+        http.get(`${TEST_BASE_URL}/me/saves/status`, ({ request }) => {
+          hasParam = new URL(request.url).searchParams.has("content_ids");
+          return HttpResponse.json({ saved: [] });
+        }),
+      );
+
+      const res = await client.saves.status([]);
+
+      expect(hasParam).toBe(false);
+      expect(res).toEqual({ saved: [] });
+    });
+  });
 });

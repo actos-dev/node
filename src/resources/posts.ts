@@ -96,11 +96,11 @@ export class PostsResource extends BaseResource {
   }
 
   /**
-   * Update the title or body of an existing post.
+   * Update the title, body, and/or tags of an existing post.
    * Requires authentication `[A]`.
    *
    * @param id - ID of the post to update
-   * @param input - Updated title and/or body
+   * @param input - Updated title, body, and/or replacement tags (omit `tags` to keep existing tags, pass `[]` to clear them)
    * @returns The updated post
    */
   async update(id: string, input: UpdatePostInput): Promise<Post> {

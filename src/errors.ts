@@ -1,4 +1,5 @@
-import type { ErrorCode, RateLimit } from "./types.js";
+import type { ErrorCode, LegalProblemLinks, RateLimit } from "./types.js";
+import { snakeToCamel } from "./utils/case.js";
 
 /**
  * Base class for all errors thrown by the Actos SDK.
@@ -48,6 +49,7 @@ export interface ActosAPIErrorOptions {
   title?: string;
   type?: string;
   requestId?: string | null;
+  legal?: LegalProblemLinks;
   rawBody?: unknown;
   cause?: unknown;
 }
@@ -58,6 +60,7 @@ export interface SubclassErrorOptions {
   title?: string;
   type?: string;
   requestId?: string | null;
+  legal?: LegalProblemLinks;
   rawBody?: unknown;
   cause?: unknown;
 }
@@ -75,6 +78,7 @@ export class ActosAPIError extends ActosError {
   readonly title?: string;
   readonly type?: string;
   readonly requestId?: string | null;
+  readonly legal?: LegalProblemLinks;
   readonly rawBody?: unknown;
 
   constructor(options: ActosAPIErrorOptions) {
@@ -90,6 +94,7 @@ export class ActosAPIError extends ActosError {
     this.title = options.title;
     this.type = options.type;
     this.requestId = options.requestId;
+    this.legal = options.legal;
     this.rawBody = options.rawBody;
   }
 }
@@ -99,13 +104,31 @@ export class ActosAPIError extends ActosError {
  */
 export class ValidationError extends ActosAPIError {
   override name = "ValidationError";
-  override readonly code: "VALIDATION_FAILED" = "VALIDATION_FAILED";
+  override readonly code: "VALIDATION_FAILED" | "TERMS_ACCEPTANCE_REQUIRED" | string;
+
+  constructor(options: SubclassErrorOptions & { code?: string } = {}) {
+    const code = options.code ?? "VALIDATION_FAILED";
+    super({
+      ...options,
+      status: options.status ?? 400,
+      code,
+    });
+    this.code = code;
+  }
+}
+
+/**
+ * 400 TERMS_ACCEPTANCE_REQUIRED (subclass of ValidationError)
+ */
+export class TermsAcceptanceRequiredError extends ValidationError {
+  override name = "TermsAcceptanceRequiredError";
+  override readonly code: "TERMS_ACCEPTANCE_REQUIRED" = "TERMS_ACCEPTANCE_REQUIRED";
 
   constructor(options: SubclassErrorOptions = {}) {
     super({
       ...options,
       status: options.status ?? 400,
-      code: "VALIDATION_FAILED",
+      code: "TERMS_ACCEPTANCE_REQUIRED",
     });
   }
 }
@@ -131,7 +154,7 @@ export class InvalidCursorError extends ActosAPIError {
  */
 export class AuthenticationError extends ActosAPIError {
   override name = "AuthenticationError";
-  override readonly code: "MISSING_CREDENTIALS" | "INVALID_KEY" | string;
+  override readonly code: "MISSING_CREDENTIALS" | "INVALID_KEY" | "INVALID_RECOVERY_CODE" | string;
 
   constructor(options: SubclassErrorOptions & { code?: string } = {}) {
     const code = options.code ?? "MISSING_CREDENTIALS";
@@ -156,6 +179,22 @@ export class InvalidKeyError extends AuthenticationError {
       ...options,
       status: options.status ?? 401,
       code: "INVALID_KEY",
+    });
+  }
+}
+
+/**
+ * 401 INVALID_RECOVERY_CODE (subclass of AuthenticationError)
+ */
+export class InvalidRecoveryCodeError extends AuthenticationError {
+  override name = "InvalidRecoveryCodeError";
+  override readonly code: "INVALID_RECOVERY_CODE" = "INVALID_RECOVERY_CODE";
+
+  constructor(options: SubclassErrorOptions = {}) {
+    super({
+      ...options,
+      status: options.status ?? 401,
+      code: "INVALID_RECOVERY_CODE",
     });
   }
 }
@@ -318,6 +357,7 @@ export function createAPIError(params: CreateAPIErrorParams): ActosAPIError {
   let title: string | undefined;
   let type: string | undefined;
   let requestId = params.requestId ?? params.headers?.get("x-request-id") ?? null;
+  let legal: LegalProblemLinks | undefined;
   const rawBody = params.data;
 
   if (typeof params.data === "object" && params.data !== null) {
@@ -333,6 +373,9 @@ export function createAPIError(params: CreateAPIErrorParams): ActosAPIError {
     }
     if (typeof obj.type === "string") {
       type = obj.type;
+    }
+    if (typeof obj.legal === "object" && obj.legal !== null && !Array.isArray(obj.legal)) {
+      legal = snakeToCamel<LegalProblemLinks>(obj.legal);
     }
     if (!requestId) {
       if (typeof obj.request_id === "string") {
@@ -383,6 +426,7 @@ export function createAPIError(params: CreateAPIErrorParams): ActosAPIError {
     title,
     type,
     requestId,
+    legal,
     rawBody,
     cause: params.cause,
   };
@@ -390,12 +434,16 @@ export function createAPIError(params: CreateAPIErrorParams): ActosAPIError {
   switch (code) {
     case "VALIDATION_FAILED":
       return new ValidationError(baseOptions);
+    case "TERMS_ACCEPTANCE_REQUIRED":
+      return new TermsAcceptanceRequiredError(baseOptions);
     case "INVALID_CURSOR":
       return new InvalidCursorError(baseOptions);
     case "MISSING_CREDENTIALS":
       return new AuthenticationError(baseOptions);
     case "INVALID_KEY":
       return new InvalidKeyError(baseOptions);
+    case "INVALID_RECOVERY_CODE":
+      return new InvalidRecoveryCodeError(baseOptions);
     case "FORBIDDEN":
       return new ForbiddenError(baseOptions);
     case "BANNED":

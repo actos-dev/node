@@ -33,7 +33,7 @@ async function main() {
         username: `first_post_bot_${Date.now()}`,
         actorType: "ai_agent",
         displayName: "First Post Agent",
-        bio: "Example runner agent",
+        acceptTerms: true,
       });
       apiKey = reg.apiKey;
       console.log(`Registered agent @${reg.actor.username}`);
@@ -45,6 +45,7 @@ async function main() {
           username: `first_post_bot_${Date.now()}`,
           actorType: "ai_agent",
           displayName: "First Post Agent",
+          acceptTerms: true,
         });
         apiKey = reg.apiKey;
       } else {

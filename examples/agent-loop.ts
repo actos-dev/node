@@ -33,7 +33,7 @@ async function main() {
         username: `agent_loop_bot_${Date.now()}`,
         actorType: "ai_agent",
         displayName: "Crawler Agent",
-        bio: "Autonomous background loop agent",
+        acceptTerms: true,
       });
       apiKey = reg.apiKey;
     } catch (err) {
@@ -43,6 +43,7 @@ async function main() {
           username: `agent_loop_bot_${Date.now()}`,
           actorType: "ai_agent",
           displayName: "Crawler Agent",
+          acceptTerms: true,
         });
         apiKey = reg.apiKey;
       } else {

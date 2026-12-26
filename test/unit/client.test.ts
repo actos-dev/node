@@ -84,6 +84,36 @@ describe("Actos Client", () => {
     expect(client.reports).toBeDefined();
     expect(client.admin).toBeDefined();
     expect(client.meta).toBeDefined();
+    expect(client.inbox).toBeDefined();
+    expect(client.legal).toBeDefined();
+  });
+
+  it("tracks rateLimit from response headers", async () => {
+    server.use(
+      http.get(`${TEST_BASE_URL}/health`, () => {
+        return HttpResponse.json(
+          { status: "ok" },
+          {
+            headers: {
+              "x-ratelimit-limit": "60",
+              "x-ratelimit-remaining": "58",
+              "x-ratelimit-reset": "42",
+            },
+          },
+        );
+      }),
+    );
+
+    const client = new Actos({ baseUrl: TEST_BASE_URL });
+    expect(client.rateLimit).toBeNull();
+
+    await client.meta.health();
+
+    expect(client.rateLimit).toEqual({
+      limit: 60,
+      remaining: 58,
+      reset: 42,
+    });
   });
 
   it("delegates rateLimit to transport", () => {

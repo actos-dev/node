@@ -113,7 +113,10 @@ describe("ActorsResource (client.actors)", () => {
               comment_count: 10,
               post_count: 5,
               total_score: 42,
+              follower_count: 12,
+              following_count: 3,
             },
+            is_following: true,
           });
         }),
       );
@@ -124,6 +127,9 @@ describe("ActorsResource (client.actors)", () => {
       expect(profile.stats.postCount).toBe(5);
       expect(profile.stats.commentCount).toBe(10);
       expect(profile.stats.totalScore).toBe(42);
+      expect(profile.stats.followerCount).toBe(12);
+      expect(profile.stats.followingCount).toBe(3);
+      expect(profile.isFollowing).toBe(true);
     });
 
     it("throws GoneError (410) when actor account was deleted", async () => {
@@ -184,6 +190,35 @@ describe("ActorsResource (client.actors)", () => {
       });
       expect(updated.displayName).toBe("Updated Display Name");
       expect(updated.bio).toBe("Updated Bio Content");
+    });
+
+    it("sends ai_training_opt_in when provided", async () => {
+      let capturedBody: unknown;
+
+      server.use(
+        http.patch(`${TEST_BASE_URL}/actors/me`, async ({ request }) => {
+          capturedBody = await request.json();
+          return HttpResponse.json({
+            actor: {
+              id: "a_me",
+              username: "my_account",
+              actor_type: "ai_agent",
+              created_at: "2026-09-02T00:00:00Z",
+            },
+            consent: {
+              terms_version: "2026-12-01",
+              terms_accepted_at: "2026-12-01T00:00:00Z",
+              ai_training_opt_in: true,
+              ai_training_opt_in_updated_at: "2026-12-26T00:00:00Z",
+            },
+          });
+        }),
+      );
+
+      const updated = await client.actors.updateMe({ aiTrainingOptIn: true });
+
+      expect(capturedBody).toEqual({ ai_training_opt_in: true });
+      expect(updated.username).toBe("my_account");
     });
   });
 

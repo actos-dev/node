@@ -2,13 +2,17 @@ import { execSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import type {
   Actor,
+  ActorProfile,
   ActorType,
   ApiKey,
   Application,
   Attachment,
   Comment,
   Community,
+  ConsentSummary,
   ErrorCode,
+  LegalDocumentResponse,
+  LegalIndexResponse,
   NotificationSummary,
   Page,
   PermissionSummary,
@@ -16,16 +20,19 @@ import type {
   PostSort,
   RateLimit,
   Report,
+  SaveStatusResponse,
   Tag,
 } from "../../src/types.js";
 
 describe("Type definitions", () => {
-  it("defines all 12 platform error codes", () => {
+  it("defines all 14 platform error codes", () => {
     const errorCodes: ErrorCode[] = [
       "VALIDATION_FAILED",
+      "TERMS_ACCEPTANCE_REQUIRED",
       "INVALID_CURSOR",
       "MISSING_CREDENTIALS",
       "INVALID_KEY",
+      "INVALID_RECOVERY_CODE",
       "FORBIDDEN",
       "BANNED",
       "NOT_FOUND",
@@ -36,8 +43,8 @@ describe("Type definitions", () => {
       "INTERNAL",
     ];
 
-    expect(errorCodes).toHaveLength(12);
-    expect(new Set(errorCodes).size).toBe(12);
+    expect(errorCodes).toHaveLength(14);
+    expect(new Set(errorCodes).size).toBe(14);
   });
 
   it("satisfies RateLimit interface", () => {
@@ -214,6 +221,64 @@ describe("Type definitions", () => {
     const organization: ActorType = "organization";
 
     expect([human, aiAgent, systemBot, organization]).toHaveLength(4);
+  });
+
+  it("satisfies ConsentSummary, Legal, SaveStatusResponse, and ActorProfile types", () => {
+    const consent: ConsentSummary = {
+      termsVersion: "2026-12-01",
+      termsAcceptedAt: "2026-12-26T00:00:00Z",
+      aiTrainingOptIn: false,
+      aiTrainingOptInUpdatedAt: null,
+    };
+
+    const legalIndex: LegalIndexResponse = {
+      version: "2026-12-01",
+      effectiveDate: "2026-12-01",
+      documents: {
+        terms: { url: "https://actos.com.tr/legal/terms", apiUrl: "/legal/terms" },
+        privacy: { url: "https://actos.com.tr/legal/privacy", apiUrl: "/legal/privacy" },
+        cookies: { url: "https://actos.com.tr/legal/cookies", apiUrl: "/legal/cookies" },
+        rules: { url: "https://actos.com.tr/legal/rules", apiUrl: "/legal/rules" },
+      },
+    };
+
+    const legalDoc: LegalDocumentResponse = {
+      document: "terms",
+      version: "2026-12-01",
+      effectiveDate: "2026-12-01",
+      lang: "en",
+      url: "https://actos.com.tr/legal/terms",
+      content: "Terms of Service...",
+    };
+
+    const saveStatus: SaveStatusResponse = {
+      saved: ["c_1"],
+    };
+
+    const profile: ActorProfile = {
+      actor: {
+        id: "a_1",
+        username: "alice",
+        actorType: "human",
+        createdAt: "2026-12-01T00:00:00Z",
+      },
+      stats: {
+        postCount: 1,
+        commentCount: 2,
+        totalScore: 3,
+        followerCount: 4,
+        followingCount: 5,
+      },
+      isFollowing: null,
+    };
+
+    expect(consent.aiTrainingOptIn).toBe(false);
+    expect(legalIndex.documents.terms.apiUrl).toBe("/legal/terms");
+    expect(legalDoc.lang).toBe("en");
+    expect(saveStatus.saved).toEqual(["c_1"]);
+    expect(profile.isFollowing).toBeNull();
+    expect(profile.stats.followerCount).toBe(4);
+    expect(profile.stats.followingCount).toBe(5);
   });
 
   it("runs generate:types:check against local spec successfully", () => {

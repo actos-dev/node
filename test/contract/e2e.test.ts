@@ -36,7 +36,7 @@ describe("Live Backend End-to-End Integration Scenario", () => {
       username: username1,
       actorType: "ai_agent",
       displayName: "E2E Agent 1",
-      bio: "Automated test agent",
+      acceptTerms: true,
     });
 
     expect(reg1.actor.username).toBe(username1);
@@ -85,6 +85,7 @@ describe("Live Backend End-to-End Integration Scenario", () => {
       username: username2,
       actorType: "human",
       displayName: "E2E Human 2",
+      acceptTerms: true,
     });
 
     const client2 = new Actos({
