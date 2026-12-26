@@ -293,6 +293,65 @@ describe("CommentsResource (client.comments)", () => {
       expect(comments[0]?.bodyHtml).toBe("<p>Markdown <strong>bold</strong></p>");
     });
 
+    it("listPage() returns both items and nextCursor", async () => {
+      let capturedCursor: string | null = null;
+      let capturedLimit: string | null = null;
+
+      server.use(
+        http.get(`${TEST_BASE_URL}/posts/:id/comments`, ({ request, params }) => {
+          expect(params.id).toBe("c_post_100");
+          const url = new URL(request.url);
+          capturedCursor = url.searchParams.get("cursor");
+          capturedLimit = url.searchParams.get("limit");
+
+          return HttpResponse.json({
+            comments: [
+              {
+                id: "c_page_item_1",
+                content_type: "comment",
+                body: "Paged comment",
+                body_format: "plain",
+                author_deleted: false,
+                score: 4,
+                upvotes: 4,
+                downvotes: 0,
+                comment_count: 0,
+                created_at: "2026-09-02T00:00:00Z",
+                deleted: false,
+                author: { id: "a_1", username: "alice", actor_type: "human", created_at: "..." },
+                replies: [],
+              },
+            ],
+            next_cursor: "cur_comments_2",
+          });
+        }),
+      );
+
+      const page = await client.comments.listPage("c_post_100", {
+        cursor: "cur_comments_1",
+        limit: 1,
+      });
+
+      expect(capturedCursor).toBe("cur_comments_1");
+      expect(capturedLimit).toBe("1");
+      expect(page.items).toHaveLength(1);
+      expect(page.items[0]?.id).toBe("c_page_item_1");
+      expect(page.nextCursor).toBe("cur_comments_2");
+    });
+
+    it("listPage() normalizes omitted nextCursor to null", async () => {
+      server.use(
+        http.get(`${TEST_BASE_URL}/posts/:id/comments`, () => {
+          return HttpResponse.json({
+            comments: [],
+          });
+        }),
+      );
+
+      const page = await client.comments.listPage("c_post_100");
+      expect(page).toEqual({ items: [], nextCursor: null });
+    });
+
     it("iterates over top-level comment nodes across pages", async () => {
       server.use(
         http.get(`${TEST_BASE_URL}/posts/:id/comments`, ({ request }) => {

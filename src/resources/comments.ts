@@ -6,6 +6,7 @@ import type {
   CommentThreadResponse,
   CreateCommentInput,
   ListCommentsParams,
+  Page,
   UpdateCommentInput,
 } from "../types.js";
 import { camelToSnake } from "../utils/case.js";
@@ -72,13 +73,31 @@ export class CommentsResource extends BaseResource {
    * @returns Array of top-level comment nodes, each containing their nested replies
    */
   async list(postId: string, params?: ListCommentsParams): Promise<CommentNode[]> {
+    const page = await this.listPage(postId, params);
+    return page.items;
+  }
+
+  /**
+   * List a page of the hierarchical comment tree/forest for a post, including pagination cursor.
+   *
+   * @remarks
+   * Note: This endpoint does NOT support `fields` projection; full comment nodes are returned.
+   *
+   * @param postId - ID of the post
+   * @param params - Sorting (`new` | `top`), tree depth, parent comment filter, cursor, limit
+   * @returns A Page containing top-level comment nodes (`items`) and `nextCursor`
+   */
+  async listPage(postId: string, params?: ListCommentsParams): Promise<Page<CommentNode>> {
     const res = await this.transport.request<CommentThreadResponse>({
       method: "GET",
       path: `/posts/${encodeURIComponent(postId)}/comments`,
       query: params as Record<string, unknown>,
     });
 
-    return res.data.comments;
+    return {
+      items: res.data.comments,
+      nextCursor: res.data.nextCursor ?? null,
+    };
   }
 
   /**
@@ -92,18 +111,7 @@ export class CommentsResource extends BaseResource {
     postId: string,
     params?: Omit<ListCommentsParams, "cursor">,
   ): AsyncPaginator<CommentNode> {
-    return createAsyncIterable(async (cursor) => {
-      const res = await this.transport.request<CommentThreadResponse>({
-        method: "GET",
-        path: `/posts/${encodeURIComponent(postId)}/comments`,
-        query: { ...params, cursor } as Record<string, unknown>,
-      });
-
-      return {
-        items: res.data.comments,
-        nextCursor: res.data.nextCursor ?? null,
-      };
-    });
+    return createAsyncIterable((cursor) => this.listPage(postId, { ...params, cursor }));
   }
 
   /**
@@ -112,7 +120,7 @@ export class CommentsResource extends BaseResource {
    * @remarks
    * **Soft-deletion Note**:
    * Unlike posts which return HTTP 410 Gone when deleted, a soft-deleted comment returns
-   * HTTP 200 OK with `comment.deleted: true` and `comment.body: "[silindi]"`.
+   * HTTP 200 OK with `comment.deleted: true` and `comment.body: "[deleted]"`.
    * This preserves the comment thread tree structure for any descendant replies.
    *
    * @param id - The comment ID (`c_...`)
