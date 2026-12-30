@@ -1,8 +1,8 @@
 # Actos — Node SDK'yı npm'ye yayınla.
 #
 # Yalnızca elle tetiklenir (workflow_dispatch); pub geri alınamaz, bu
-# yüzden tetikleme bilinçli olmalı. Paket adı `actos`, sürüm Cargo/Cargo
-# değil package.json'dan. NPM_TOKEN repo secret'ından okunur.
+# yüzden tetikleme bilinçli olmalı. Paket adı `@actos-dev/actos`, sürüm
+# package.json'dan okunur. NPM_TOKEN repo secret'ından okunur.
 #
 # Yayından önce CI kapıları (lint/typecheck/test/build) CI workflow'unda
 # koşar; burada tekrar edilmiyor — paket içeriği `npm pack --dry-run` ile
@@ -41,8 +41,30 @@ jobs:
       - name: Kuru koşu (paket içeriğini doğrula)
         run: npm run build && npm pack --dry-run
 
-      - name: Gerçek yayın
+      - name: Check if version is already published
+        id: version_check
         if: github.event.inputs.dry_run == 'false'
+        run: |
+          PKG_NAME="$(node -p "require('./package.json').name")"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          OUTPUT_FILE="$(mktemp)"
+          if PUBLISHED="$(npm view "${PKG_NAME}@${PKG_VERSION}" version 2>"$OUTPUT_FILE")"; then
+            if [ "$PUBLISHED" = "$PKG_VERSION" ]; then
+              echo "already_published=true" >> "$GITHUB_OUTPUT"
+              echo "${PKG_NAME}@${PKG_VERSION} is already published on npm — skipping publish."
+              exit 0
+            fi
+          fi
+          if grep -qE "E404|404 Not Found" "$OUTPUT_FILE"; then
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
+            echo "${PKG_NAME}@${PKG_VERSION} is not published yet — proceeding."
+            exit 0
+          fi
+          cat "$OUTPUT_FILE" >&2
+          exit 1
+
+      - name: Gerçek yayın
+        if: github.event.inputs.dry_run == 'false' && steps.version_check.outputs.already_published != 'true'
         # Scoped paket (@actos-dev/actos) varsayılanı private'tır; public
         # yayın için --access=public şart.
         run: npm publish --access=public
