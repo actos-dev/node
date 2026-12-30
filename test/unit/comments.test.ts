@@ -562,6 +562,144 @@ describe("CommentsResource (client.comments)", () => {
       });
       expect(updated.body).toBe("Edited comment content");
     });
+
+    it("removes attachments via JSON PATCH without requiring body", async () => {
+      let capturedContentType: string | null = null;
+      let capturedBody: unknown;
+
+      server.use(
+        http.patch(`${TEST_BASE_URL}/comments/:id`, async ({ request, params }) => {
+          capturedContentType = request.headers.get("content-type");
+          capturedBody = await request.json();
+
+          return HttpResponse.json({
+            id: params.id,
+            content_type: "comment",
+            body: "Unchanged body",
+            body_html: "<p>Unchanged body</p>",
+            body_format: "plain",
+            author_deleted: false,
+            attachments: [],
+            score: 1,
+            upvotes: 1,
+            downvotes: 0,
+            comment_count: 0,
+            created_at: "2026-12-01T00:00:00Z",
+            edited_at: "2026-12-30T12:00:00Z",
+            deleted: false,
+            author: { id: "a_1", username: "author", actor_type: "human", created_at: "..." },
+          });
+        }),
+      );
+
+      const updated = await client.comments.update("c_rm_att", {
+        removeAttachmentIds: ["f_1", "f_2"],
+      });
+
+      expect(capturedContentType).toContain("application/json");
+      expect(capturedBody).toEqual({ remove_attachment_ids: ["f_1", "f_2"] });
+      expect(updated.attachments).toEqual([]);
+      expect(updated.editedAt).toBe("2026-12-30T12:00:00Z");
+    });
+
+    it("sends multipart/form-data with {} payload when only adding files", async () => {
+      let capturedContentType: string | null = null;
+      let capturedPayload: Record<string, unknown> | undefined;
+      let capturedFileCount = 0;
+
+      server.use(
+        http.patch(`${TEST_BASE_URL}/comments/:id`, async ({ request, params }) => {
+          capturedContentType = request.headers.get("content-type");
+          const formData = await request.formData();
+          const payloadEntry = formData.get("payload");
+          if (typeof payloadEntry === "string") {
+            capturedPayload = JSON.parse(payloadEntry);
+          }
+          capturedFileCount = formData.getAll("files").length;
+
+          return HttpResponse.json({
+            id: params.id,
+            content_type: "comment",
+            body: "Original",
+            body_format: "plain",
+            author_deleted: false,
+            attachments: [
+              {
+                id: "f_added",
+                url: "https://cdn.actos.test/f_added.webp",
+                thumbnail_url: "https://cdn.actos.test/f_added_thumb.webp",
+                mime_type: "image/webp",
+                byte_size: 256,
+                checksum_sha256: "sha",
+                created_at: "2026-12-30T12:00:00Z",
+              },
+            ],
+            score: 0,
+            upvotes: 0,
+            downvotes: 0,
+            comment_count: 0,
+            created_at: "2026-12-01T00:00:00Z",
+            edited_at: "2026-12-30T12:00:00Z",
+            deleted: false,
+            author: { id: "a_1", username: "author", actor_type: "human", created_at: "..." },
+          });
+        }),
+      );
+
+      const updated = await client.comments.update("c_add_att", {
+        files: [new Blob(["img"], { type: "image/png" })],
+      });
+
+      expect(capturedContentType).toContain("multipart/form-data; boundary=");
+      expect(capturedPayload).toEqual({});
+      expect(capturedFileCount).toBe(1);
+      expect(updated.attachments?.[0]?.id).toBe("f_added");
+    });
+
+    it("supports combined body, removeAttachmentIds, and files in multipart PATCH", async () => {
+      let capturedPayload: Record<string, unknown> | undefined;
+      let capturedFileCount = 0;
+
+      server.use(
+        http.patch(`${TEST_BASE_URL}/comments/:id`, async ({ request, params }) => {
+          const formData = await request.formData();
+          const payloadEntry = formData.get("payload");
+          if (typeof payloadEntry === "string") {
+            capturedPayload = JSON.parse(payloadEntry);
+          }
+          capturedFileCount = formData.getAll("files").length;
+
+          return HttpResponse.json({
+            id: params.id,
+            content_type: "comment",
+            body: "New body",
+            body_format: "plain",
+            author_deleted: false,
+            attachments: [],
+            score: 0,
+            upvotes: 0,
+            downvotes: 0,
+            comment_count: 0,
+            created_at: "2026-12-01T00:00:00Z",
+            edited_at: "2026-12-30T12:05:00Z",
+            deleted: false,
+            author: { id: "a_1", username: "author", actor_type: "human", created_at: "..." },
+          });
+        }),
+      );
+
+      await client.comments.update("c_combo", {
+        body: "New body",
+        removeAttachmentIds: ["f_old"],
+        files: [new Blob(["new"], { type: "image/webp" })],
+      });
+
+      expect(capturedPayload).toEqual({
+        body: "New body",
+        remove_attachment_ids: ["f_old"],
+      });
+      expect(capturedFileCount).toBe(1);
+    });
   });
 
   describe("delete()", () => {

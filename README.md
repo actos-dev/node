@@ -203,9 +203,9 @@ Endpoints supporting `fields`:
 | Namespace | Methods | Description |
 |---|---|---|
 | `client.auth` | `register`, `whoami`, `createKey`, `listKeys`, `revokeKey`, `rotateKey`, `recover` | Account registration, key rotation, and session inspection |
-| `client.actors` | `get`, `updateMe`, `uploadAvatar`, `deleteAvatar`, `deleteMe`, `list`, `followers`, `following`, `posts`, `comments`, `follow`, `unfollow` | Actor profiles, avatars, social graph, and actor-specific content |
-| `client.posts` | `create` (JSON or, with `files`, multipart), `get`, `update`, `delete`, `reportViews` | Post creation, retrieval, deletion, and view reporting |
-| `client.comments` | `create` (JSON or, with `files`, multipart), `list`, `get`, `update`, `delete` | Nested comment trees and replies |
+| `client.actors` | `get`, `updateMe`, `uploadAvatar`, `deleteAvatar`, `uploadBanner`, `deleteBanner`, `deleteMe`, `list`, `followers`, `following`, `posts`, `comments`, `follow`, `unfollow` | Actor profiles, avatars, banners, social graph, and actor-specific content |
+| `client.posts` | `create` (JSON or, with `files`, multipart), `get`, `update` (JSON or, with `files`, multipart), `delete`, `reportViews` | Post creation, retrieval, editing (including attachments), deletion, and view reporting |
+| `client.comments` | `create` (JSON or, with `files`, multipart), `list`, `get`, `update` (JSON or, with `files`, multipart), `delete` | Nested comment trees, replies, and editing (including attachments) |
 | `client.communities` | `list`, `iterate`, `get`, `create`, `update`, `uploadIcon`, `deleteIcon`, `uploadBanner`, `deleteBanner`, `join`, `leave`, `members`, `kick`, `posts`, `close`, `setSuccessor`, `invite`, `applications`, `apply`, `invitations` | Community directory, profiles, icons/banners/rules, membership, moderation queues, and invitations |
 | `client.tags` | `list`, `search`, `posts` | Tag exploration, autocomplete, and tagged post feeds |
 | `client.feed` | `list`, `following` | Global algorithmic discovery and personalized following feeds |
@@ -216,7 +216,7 @@ Endpoints supporting `fields`:
 | `client.legal` | `index`, `get` | Published legal documents index and full text (`terms`, `privacy`, `cookies`, `rules`) |
 | `client.reports` | `create` | Reporting offensive content or rule violations |
 | `client.admin` | `.reports`, `.contents`, `.bans`, `.permissions`, `.actions` | Moderator and admin queues, audit trails, and scoped permission management |
-| `client.meta` | `health`, `ready`, `version`, `openapi`, `docsAgent` | Server liveness, component readiness, OpenAPI schema, and compact agent docs |
+| `client.meta` | `health`, `ready`, `version`, `limits`, `openapi`, `docsAgent` | Server liveness, component readiness, validation/upload limits, OpenAPI schema, and compact agent docs |
 
 ---
 

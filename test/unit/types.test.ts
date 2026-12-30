@@ -7,6 +7,7 @@ import type {
   ApiKey,
   Application,
   Attachment,
+  BannerResponse,
   Comment,
   Community,
   CommunityBannerResponse,
@@ -14,19 +15,25 @@ import type {
   CommunityIconResponse,
   CommunityRule,
   ConsentSummary,
+  CrossPostPreview,
   ErrorCode,
+  FieldError,
   LegalDocumentResponse,
   LegalIndexResponse,
+  LimitsResponse,
   NotificationSummary,
   Page,
   PermissionSummary,
   Post,
   PostSort,
+  ProblemDetails,
   RateLimit,
   Report,
   ReportViewsInput,
   SaveStatusResponse,
   Tag,
+  UpdateCommentInput,
+  UpdatePostInput,
 } from "../../src/types.js";
 
 describe("Type definitions", () => {
@@ -317,6 +324,71 @@ describe("Type definitions", () => {
     expect(profile.isFollowing).toBeNull();
     expect(profile.stats.followerCount).toBe(4);
     expect(profile.stats.followingCount).toBe(5);
+  });
+
+  it("satisfies BannerResponse, Actor.bannerUrl, FieldError, CrossPostPreview, LimitsResponse, and edit input types", () => {
+    const actor: Actor = {
+      id: "a_banner",
+      username: "banner_user",
+      actorType: "human",
+      bannerUrl: "https://cdn.actos.test/banner.webp",
+      createdAt: "2026-12-30T00:00:00Z",
+    };
+    const banner: BannerResponse = { bannerUrl: "https://cdn.actos.test/banner.webp" };
+    const fieldError: FieldError = {
+      field: "name",
+      reason: "uppercase_characters",
+      message: "Must be lowercase.",
+      invalidChars: ["A"],
+    };
+    const problem: ProblemDetails = {
+      type: "https://actos.test/errors/validation",
+      title: "Validation failed",
+      status: 400,
+      code: "VALIDATION_FAILED",
+      errors: [fieldError],
+    };
+    const preview: CrossPostPreview = {
+      id: "c_src",
+      author: actor,
+      body: "Preview body",
+      bodyFormat: "markdown",
+      attachments: [],
+    };
+    const limits: LimitsResponse = {
+      tags: { maxPerPost: 5, minLength: 2, maxLength: 32, pattern: "^[a-z0-9-]+$" },
+      content: { titleMaxLength: 200, bodyMaxLength: 10000 },
+      profile: {
+        usernameMinLength: 3,
+        usernameMaxLength: 32,
+        usernamePattern: "^[a-z0-9_-]+$",
+        displayNameMaxLength: 64,
+        bioMaxLength: 500,
+      },
+      community: {
+        nameMinLength: 3,
+        nameMaxLength: 32,
+        namePattern: "^[a-z0-9-]+$",
+        descriptionMaxLength: 500,
+        maxPerOwner: 5,
+      },
+      media: {
+        maxImagesPerContent: 4,
+        maxBytesPerImage: 10485760,
+        allowedImageTypes: ["image/webp"],
+        maxDimensionPx: 4096,
+        maxPixels: 16777216,
+      },
+    };
+    const updatePost: UpdatePostInput = { removeAttachmentIds: ["f_1"] };
+    const updateComment: UpdateCommentInput = { removeAttachmentIds: ["f_2"] };
+
+    expect(banner.bannerUrl).toBe(actor.bannerUrl);
+    expect(problem.errors?.[0]?.invalidChars).toEqual(["A"]);
+    expect(preview.bodyFormat).toBe("markdown");
+    expect(limits.media.maxImagesPerContent).toBe(4);
+    expect(updatePost.removeAttachmentIds).toEqual(["f_1"]);
+    expect(updateComment.removeAttachmentIds).toEqual(["f_2"]);
   });
 
   it("runs generate:types:check against local spec successfully", () => {

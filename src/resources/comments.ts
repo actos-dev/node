@@ -137,18 +137,45 @@ export class CommentsResource extends BaseResource {
   }
 
   /**
-   * Update the body text of an existing comment.
+   * Update the body text and/or attachments of an existing comment.
    * Requires authentication `[A]`.
    *
+   * @remarks
+   * **Images (`input.files` / `input.removeAttachmentIds`)**: when `files` is omitted or empty,
+   * the request stays plain `application/json` (supporting body edits and removing existing
+   * attachments via `removeAttachmentIds`). When one or more `files` are provided, the request
+   * is sent as `multipart/form-data`, with the JSON fields carried in a `payload` part (`{}` if
+   * only adding images) and each image appended as a `files` part. At most 4 images total may
+   * remain after the edit; the operation is all-or-nothing.
+   *
    * @param id - ID of the comment to edit
-   * @param input - Updated body text
+   * @param input - Updated body text (optional), attachment IDs to remove, and/or images to add
    * @returns The updated comment
    */
   async update(id: string, input: UpdateCommentInput): Promise<Comment> {
+    const payload = {
+      body: input.body,
+      removeAttachmentIds: input.removeAttachmentIds,
+    };
+
+    let body: unknown = payload;
+
+    if (input.files && input.files.length > 0) {
+      const formData = new FormData();
+      formData.append("payload", JSON.stringify(camelToSnake(payload)));
+
+      for (const [index, file] of input.files.entries()) {
+        const { blob, filename } = await resolveFilePart(file, undefined, `file-${index}.bin`);
+        formData.append("files", blob, filename);
+      }
+
+      body = formData;
+    }
+
     const res = await this.transport.request<Comment>({
       method: "PATCH",
       path: `/comments/${encodeURIComponent(id)}`,
-      body: input,
+      body,
     });
 
     return res.data;

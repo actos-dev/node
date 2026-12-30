@@ -88,6 +88,50 @@ describe("Error class hierarchy", () => {
       expect(err.message).toBe("[400 VALIDATION_FAILED] Invalid title length (requestId=req_val)");
     });
 
+    it("parses RFC 9457 ProblemDetails.errors with camelCased invalidChars", () => {
+      const err = createAPIError({
+        status: 400,
+        data: {
+          code: "VALIDATION_FAILED",
+          title: "Validation failed",
+          detail: "Community name contains invalid characters",
+          errors: [
+            {
+              field: "name",
+              reason: "invalid_characters",
+              message: "Use lowercase letters, numbers, and hyphens only.",
+              invalid_chars: ["!", "@"],
+            },
+          ],
+        },
+        requestId: "req_fields",
+      });
+
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(err.errors).toEqual([
+        {
+          field: "name",
+          reason: "invalid_characters",
+          message: "Use lowercase letters, numbers, and hyphens only.",
+          invalidChars: ["!", "@"],
+        },
+      ]);
+    });
+
+    it("leaves errors undefined when absent or malformed in error body", () => {
+      const errAbsent = createAPIError({
+        status: 409,
+        data: { code: "CONFLICT", detail: "Already exists" },
+      });
+      expect(errAbsent.errors).toBeUndefined();
+
+      const errMalformed = createAPIError({
+        status: 400,
+        data: { code: "VALIDATION_FAILED", detail: "Bad input", errors: ["not-an-object"] },
+      });
+      expect(errMalformed.errors).toBeUndefined();
+    });
+
     it("maps TERMS_ACCEPTANCE_REQUIRED to TermsAcceptanceRequiredError with legal links", () => {
       const err = createAPIError({
         status: 400,

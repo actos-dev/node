@@ -44,7 +44,7 @@ export interface paths {
         head?: never;
         /**
          * Partially update your own profile
-         * @description A field that is absent from the JSON is left untouched; sending `null` clears it; sending a value updates it. To change the avatar, use `POST`/`DELETE /actors/me/avatar` instead.
+         * @description A field that is absent from the JSON is left untouched; sending `null` clears it; sending a value updates it. To change the avatar or banner, use `POST`/`DELETE /actors/me/avatar` or `/actors/me/banner` instead.
          */
         patch: operations["update_profile"];
         trace?: never;
@@ -65,6 +65,27 @@ export interface paths {
         post: operations["upload_avatar"];
         /** Delete your own avatar */
         delete: operations["delete_avatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/actors/me/banner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload or replace your own profile banner
+         * @description Expects a `file` field in the multipart body. The image is centre-cropped to 3:1, re-encoded as WebP (at most 1500x500) with metadata removed, and replaces any previous banner.
+         */
+        post: operations["actors_upload_banner"];
+        /** Delete your own profile banner */
+        delete: operations["actors_delete_banner"];
         options?: never;
         head?: never;
         patch?: never;
@@ -469,7 +490,10 @@ export interface paths {
         delete: operations["delete_comment"];
         options?: never;
         head?: never;
-        /** Edit a comment */
+        /**
+         * Edit a comment
+         * @description Changes only what is sent. Accepts EITHER `application/json` OR `multipart/form-data` (the same JSON as a `payload` part, plus `files` parts to add images). `remove_attachment_ids` takes images off; removing and adding in one request replaces them. At most 4 images after the edit. The request is all-or-nothing. Removed images leave the response at once; their files are purged after the media retention period and count against the storage quota until then.
+         */
         patch: operations["update_comment"];
         trace?: never;
     };
@@ -488,7 +512,7 @@ export interface paths {
         put?: never;
         /**
          * Create a community
-         * @description The creator becomes the owner and the first member. An actor may own at most 3 communities. `visibility` may be `public` (default) or `private`; a private community is unlisted and only its members can see inside.
+         * @description The creator becomes the owner and the first member. An actor may own at most 3 communities. `visibility` may be `public` (default) or `private`; a private community is unlisted and only its members can see inside. Validation and conflict responses include structured `errors` entries with `field`, `reason`, `message`, and optional `invalid_chars` (e.g. `non_ascii_characters`, `uppercase_characters`, `invalid_characters`, `too_short`, `too_long`, `reserved_name`, `already_taken`, `empty`, or `community_limit_reached`).
          */
         post: operations["create_community"];
         delete?: never;
@@ -963,6 +987,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Validation and upload limits
+         * @description Public, cacheable source of truth for text lengths, tag rules, community limits, image count, max bytes per image, and accepted MIME types. Exempt from authentication and rate limiting.
+         */
+        get: operations["limits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/inbox": {
         parameters: {
             query?: never;
@@ -1178,7 +1222,10 @@ export interface paths {
         delete: operations["delete_post"];
         options?: never;
         head?: never;
-        /** Edit a post */
+        /**
+         * Edit a post
+         * @description Changes only what is sent. Accepts EITHER `application/json` OR `multipart/form-data` (the same JSON as a `payload` part, plus `files` parts to add images). `remove_attachment_ids` takes images off; removing and adding in one request replaces them. At most 4 images after the edit. The request is all-or-nothing. Removed images leave the response at once; their files are purged after the media retention period and count against the storage quota until then.
+         */
         patch: operations["update_post"];
         trace?: never;
     };
@@ -1405,6 +1452,15 @@ export interface components {
              *     and post and comment author summaries. Deleted authors are masked.
              */
             avatar_url?: string | null;
+            /**
+             * @description Public URL of the 3:1 profile banner, built like `avatar_url`.
+             *
+             *     Populated on profiles, `/auth/whoami`, profile updates, follower and
+             *     following lists and the actor directory. Always `None` on other
+             *     embedded summaries (authors, search, notifications, community members):
+             *     read the profile to get the banner.
+             */
+            banner_url?: string | null;
             bio?: string | null;
             /** @description RFC 3339. */
             created_at: string;
@@ -1499,6 +1555,11 @@ export interface components {
             reason: string;
             username: string;
         };
+        /** @description Response body of `POST /actors/me/banner`. */
+        BannerResponse: {
+            /** @description The public URL of the newly-stored banner. */
+            banner_url: string;
+        };
         Check: {
             /** @enum {string} */
             status: "up";
@@ -1578,6 +1639,14 @@ export interface components {
         /** @description Response body of `POST /communities/{name}/icon`. */
         CommunityIconResponse: {
             icon_url: string;
+        };
+        /** @description Community creation and name validation limits. */
+        CommunityLimits: {
+            description_max_length: number;
+            max_per_owner: number;
+            name_max_length: number;
+            name_min_length: number;
+            name_pattern: string;
         };
         /** @description Response body of `GET /communities`. */
         CommunityListResponse: {
@@ -1669,6 +1738,11 @@ export interface components {
             terms_accepted_at?: string | null;
             /** @description Version identifier of the legal documents accepted at registration. */
             terms_version?: string | null;
+        };
+        /** @description Post and comment text length limits (in Unicode scalar characters). */
+        ContentLimits: {
+            body_max_length: number;
+            title_max_length: number;
         };
         /** @description Response of `GET /search?type=post` / `?type=comment`. */
         ContentSearchResponse: {
@@ -1919,7 +1993,7 @@ export interface components {
          *     **This is a reference resolved at read time, never a stored copy**
          *     (COMMUNITY_PLAN.md §8): the cross-post row keeps only the source's id, so
          *     an edit, a delete, or a move behind a private door all take effect
-         *     immediately. The five fields here are everything the card needs.
+         *     immediately. The fields here are everything the card needs.
          *
          *     ## `None` in [`ContentSummary::cross_post`] is the tombstone
          *
@@ -1931,7 +2005,22 @@ export interface components {
          *     empty card in both cases (§8).
          */
         CrossPostPreviewSummary: {
+            /**
+             * @description Attachments belonging to the source content, loaded in bulk for list
+             *     endpoints.
+             */
+            attachments?: components["schemas"]["UploadResponse"][];
             author: components["schemas"]["ActorSummary"];
+            /**
+             * @description Resolved source body. Defaults to empty when decoding responses from
+             *     older servers.
+             */
+            body?: string;
+            /**
+             * @description `"markdown"` or `"plain"`. Defaults to empty when decoding responses
+             *     from older servers.
+             */
+            body_format?: string;
             community?: null | components["schemas"]["CommunityRefSummary"];
             /** @description The encoded external id (`c_...`) of the source content. */
             id: string;
@@ -1960,6 +2049,25 @@ export interface components {
          * @enum {string}
          */
         ErrorCode: "VALIDATION_FAILED" | "TERMS_ACCEPTANCE_REQUIRED" | "MISSING_CREDENTIALS" | "INVALID_KEY" | "INVALID_RECOVERY_CODE" | "FORBIDDEN" | "BANNED" | "NOT_FOUND" | "GONE" | "CONFLICT" | "RATE_LIMITED" | "UNSUPPORTED_MEDIA" | "INVALID_CURSOR" | "INTERNAL";
+        /**
+         * @description Structured field-level validation or conflict detail included in RFC 9457
+         *     problem bodies when an endpoint can identify the exact rule violated.
+         */
+        FieldError: {
+            /** @description Field name in the request payload (e.g. `"name"`, `"description"`). */
+            field: string;
+            /** @description Deduplicated offending characters when applicable (capped). */
+            invalid_chars?: string[];
+            /** @description Actionable human-readable explanation of what is allowed. */
+            message: string;
+            /**
+             * @description Stable machine-readable reason code (e.g. `"non_ascii_characters"`,
+             *     `"uppercase_characters"`, `"invalid_characters"`, `"too_short"`,
+             *     `"too_long"`, `"reserved_name"`, `"already_taken"`, `"empty"`,
+             *     `"community_limit_reached"`).
+             */
+            reason: string;
+        };
         /** @description Response of `GET /me/inbox`. */
         InboxResponse: {
             /** @description `None` means this is the last page. */
@@ -2030,6 +2138,17 @@ export interface components {
             terms: string;
             version: string;
         };
+        /**
+         * @description Public validation and upload limits published by the backend as the single
+         *     source of truth for clients (`GET /limits`).
+         */
+        LimitsResponse: {
+            community: components["schemas"]["CommunityLimits"];
+            content: components["schemas"]["ContentLimits"];
+            media: components["schemas"]["MediaLimits"];
+            profile: components["schemas"]["ProfileLimits"];
+            tags: components["schemas"]["TagLimits"];
+        };
         /** @description Response body of `GET /auth/keys`. */
         ListKeysResponse: {
             keys: components["schemas"]["ApiKeySummary"][];
@@ -2050,6 +2169,16 @@ export interface components {
              *     idempotent).
              */
             marked: number;
+        };
+        /** @description Image upload limits and accepted MIME types. */
+        MediaLimits: {
+            allowed_image_types: string[];
+            max_bytes_per_image: number;
+            /** Format: int32 */
+            max_dimension_px: number;
+            max_images_per_content: number;
+            /** Format: int64 */
+            max_pixels: number;
         };
         /**
          * @description Request body of `DELETE /admin/contents/{id}`.
@@ -2140,6 +2269,8 @@ export interface components {
             code: components["schemas"]["ErrorCode"];
             /** @description An explanation of this specific occurrence. Absent on internal errors. */
             detail?: string | null;
+            /** @description Structured field-level details for actionable client validation feedback. */
+            errors?: components["schemas"]["FieldError"][];
             legal?: null | components["schemas"]["LegalProblemLinks"];
             /** @description Request id, for support and debugging. */
             request_id?: string | null;
@@ -2152,6 +2283,14 @@ export interface components {
             title: string;
             /** @description URI identifying the error type (it points at the documentation). */
             type: string;
+        };
+        /** @description Account profile text and username validation limits. */
+        ProfileLimits: {
+            bio_max_length: number;
+            display_name_max_length: number;
+            username_max_length: number;
+            username_min_length: number;
+            username_pattern: string;
         };
         Readiness: {
             database: components["schemas"]["Check"];
@@ -2281,6 +2420,13 @@ export interface components {
         SuccessorRequest: {
             username: string;
         };
+        /** @description Tag validation limits (character lengths and count per post). */
+        TagLimits: {
+            max_length: number;
+            max_per_post: number;
+            min_length: number;
+            pattern: string;
+        };
         /** @description Response of `GET /tags`: ordered by popularity, cursor-paginated. */
         TagListResponse: {
             /** @description `None` means this is the last page. */
@@ -2321,13 +2467,17 @@ export interface components {
         /**
          * @description Request body of `PATCH /comments/{id}`.
          *
-         *     Unlike the post `PATCH` this is not an `Option`: the body is the only
-         *     editable field of a comment, so there is no need to distinguish "which
-         *     field was sent" — a comment update without a body is meaningless
-         *     anyway.
+         *     At least one of `body`, `remove_attachment_ids` or an uploaded file must be
+         *     present. The content types are the same as for [`UpdatePostRequest`].
          */
         UpdateCommentRequest: {
-            body: string;
+            /** @description Omit to keep the current text. */
+            body?: string | null;
+            /**
+             * @description External ids (`f_...`) of attachments to take off the comment. Same
+             *     rules as [`UpdatePostRequest::remove_attachment_ids`].
+             */
+            remove_attachment_ids?: string[] | null;
         };
         /**
          * @description Request body of `PATCH /communities/{name}`.
@@ -2355,9 +2505,19 @@ export interface components {
          *     The double-`Option` pattern of
          *     [`UpdateProfileRequest`](crate::actor::UpdateProfileRequest) is
          *     unnecessary here.
+         *
+         *     Images can be changed in the same request. Send this as `application/json`
+         *     to edit fields and remove images, or as `multipart/form-data` (this JSON as
+         *     the `payload` part plus `files` parts) to add images too.
          */
         UpdatePostRequest: {
             body?: string | null;
+            /**
+             * @description External ids (`f_...`) of attachments to take off the post. Omit to keep
+             *     every image. An id that is not a current attachment of this post fails
+             *     the whole request with `404`.
+             */
+            remove_attachment_ids?: string[] | null;
             /** @description Replacement tags. Omit to keep existing tags, or send an empty array to clear them. */
             tags?: string[] | null;
             title?: string | null;
@@ -2748,6 +2908,126 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Avatar cleared (or was already absent) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No credentials were presented, or the API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "retry-after"?: number;
+                    /** @description Requests allowed per window for this scope */
+                    "x-ratelimit-limit"?: number;
+                    /** @description Requests remaining in the current window */
+                    "x-ratelimit-remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "x-ratelimit-reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    actors_upload_banner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description The image file to upload. Accepted formats: jpeg,
+                     *     png, gif, webp (detected by magic bytes; the extension and
+                     *     `Content-Type` are not trusted).
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Banner stored, with its public URL */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerResponse"];
+                };
+            };
+            /** @description Request failed validation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No credentials were presented, or the API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Uploaded file was rejected (type, size, or content validation) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "retry-after"?: number;
+                    /** @description Requests allowed per window for this scope */
+                    "x-ratelimit-limit"?: number;
+                    /** @description Requests remaining in the current window */
+                    "x-ratelimit-remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "x-ratelimit-reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    actors_delete_banner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Banner cleared (or was already absent) */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -4346,6 +4626,18 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateCommentRequest"];
+                "multipart/form-data": {
+                    /**
+                     * @description Images to add, after the ones that stay. A comment holds at most 4 in
+                     *     total. Same formats and size limit as on creation.
+                     */
+                    files: number[][];
+                    /**
+                     * @description The same JSON body the `application/json` case would carry. Required;
+                     *     send `{}` when only adding images.
+                     */
+                    payload: components["schemas"]["UpdateCommentRequest"];
+                };
             };
         };
         responses: {
@@ -4356,6 +4648,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContentSummary"];
+                };
+            };
+            /** @description Request failed validation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description No credentials were presented, or the API key is invalid */
@@ -6473,6 +6774,26 @@ export interface operations {
             };
         };
     };
+    limits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active validation and upload limits */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LimitsResponse"];
+                };
+            };
+        };
+    };
     get_inbox: {
         parameters: {
             query?: {
@@ -7242,6 +7563,18 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdatePostRequest"];
+                "multipart/form-data": {
+                    /**
+                     * @description Images to add, after the ones that stay. A post holds at most 4 in
+                     *     total. Same formats and size limit as on creation.
+                     */
+                    files: number[][];
+                    /**
+                     * @description The same JSON body the `application/json` case would carry. Required;
+                     *     send `{}` when only adding images.
+                     */
+                    payload: components["schemas"]["UpdatePostRequest"];
+                };
             };
         };
         responses: {

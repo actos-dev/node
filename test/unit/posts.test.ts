@@ -2,7 +2,7 @@ import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Actos } from "../../src/client.js";
-import { GoneError, NotFoundError } from "../../src/errors.js";
+import { GoneError, NotFoundError, UnsupportedMediaError } from "../../src/errors.js";
 
 const TEST_BASE_URL = "http://api.actos.test";
 const server = setupServer();
@@ -519,6 +519,65 @@ describe("PostsResource (client.posts)", () => {
       expect(withoutCounts.impressionCount).toBeUndefined();
       expect(withoutCounts.openCount).toBeUndefined();
     });
+
+    it("exposes cross-post preview body, bodyFormat, and attachments", async () => {
+      server.use(
+        http.get(`${TEST_BASE_URL}/posts/c_xp_full`, () => {
+          return HttpResponse.json({
+            id: "c_xp_full",
+            content_type: "post",
+            body: "",
+            body_format: "markdown",
+            author_deleted: false,
+            score: 0,
+            upvotes: 0,
+            downvotes: 0,
+            comment_count: 0,
+            created_at: "2026-12-30T00:00:00Z",
+            deleted: false,
+            is_cross_post: true,
+            cross_post: {
+              id: "c_src_1",
+              title: "Source Post",
+              body: "Source **markdown** body",
+              body_format: "markdown",
+              attachments: [
+                {
+                  id: "f_src_img",
+                  url: "https://cdn.actos.test/f_src_img.webp",
+                  thumbnail_url: "https://cdn.actos.test/f_src_img_thumb.webp",
+                  mime_type: "image/webp",
+                  byte_size: 2048,
+                  checksum_sha256: "abc123",
+                  created_at: "2026-12-30T00:00:00Z",
+                  width: 800,
+                  height: 600,
+                },
+              ],
+              author: {
+                id: "a_author",
+                username: "author",
+                actor_type: "human",
+                created_at: "2026-12-01T00:00:00Z",
+              },
+              community: { id: "m_0", name: "general" },
+            },
+            author: {
+              id: "a_author",
+              username: "author",
+              actor_type: "human",
+              created_at: "2026-12-01T00:00:00Z",
+            },
+          });
+        }),
+      );
+
+      const post = await client.posts.get("c_xp_full");
+      expect(post.crossPost?.body).toBe("Source **markdown** body");
+      expect(post.crossPost?.bodyFormat).toBe("markdown");
+      expect(post.crossPost?.attachments).toHaveLength(1);
+      expect(post.crossPost?.attachments?.[0]?.id).toBe("f_src_img");
+    });
   });
 
   describe("update()", () => {
@@ -608,6 +667,181 @@ describe("PostsResource (client.posts)", () => {
       // 3. Replacement tags -> "tags": ["a"] must be sent
       await client.posts.update("c_tags", { tags: ["a"] });
       expect(capturedBodies[2]).toEqual({ tags: ["a"] });
+    });
+
+    it("removes attachments via JSON PATCH with remove_attachment_ids", async () => {
+      let capturedContentType: string | null = null;
+      let capturedBody: unknown;
+
+      server.use(
+        http.patch(`${TEST_BASE_URL}/posts/:id`, async ({ request, params }) => {
+          capturedContentType = request.headers.get("content-type");
+          capturedBody = await request.json();
+
+          return HttpResponse.json({
+            id: params.id,
+            title: "Edited Post",
+            content_type: "post",
+            body: "Body",
+            body_html: "<p>Body</p>",
+            body_format: "markdown",
+            author_deleted: false,
+            attachments: [],
+            score: 0,
+            upvotes: 0,
+            downvotes: 0,
+            comment_count: 0,
+            created_at: "2026-12-01T00:00:00Z",
+            edited_at: "2026-12-30T12:00:00Z",
+            deleted: false,
+            author: { id: "a_author", username: "author", actor_type: "human", created_at: "..." },
+          });
+        }),
+      );
+
+      const updated = await client.posts.update("c_rm_att", {
+        removeAttachmentIds: ["f_old_1"],
+      });
+
+      expect(capturedContentType).toContain("application/json");
+      expect(capturedBody).toEqual({ remove_attachment_ids: ["f_old_1"] });
+      expect(updated.attachments).toEqual([]);
+      expect(updated.editedAt).toBe("2026-12-30T12:00:00Z");
+    });
+
+    it("sends multipart/form-data with {} payload when only adding files", async () => {
+      let capturedContentType: string | null = null;
+      let capturedPayload: Record<string, unknown> | undefined;
+      let capturedFileCount = 0;
+
+      server.use(
+        http.patch(`${TEST_BASE_URL}/posts/:id`, async ({ request, params }) => {
+          capturedContentType = request.headers.get("content-type");
+          const formData = await request.formData();
+          const payloadEntry = formData.get("payload");
+          if (typeof payloadEntry === "string") {
+            capturedPayload = JSON.parse(payloadEntry);
+          }
+          capturedFileCount = formData.getAll("files").length;
+
+          return HttpResponse.json({
+            id: params.id,
+            title: "Post",
+            content_type: "post",
+            body: "Body",
+            body_format: "markdown",
+            author_deleted: false,
+            attachments: [
+              {
+                id: "f_new_1",
+                url: "https://cdn.actos.test/f_new_1.webp",
+                thumbnail_url: "https://cdn.actos.test/f_new_1_thumb.webp",
+                mime_type: "image/webp",
+                byte_size: 512,
+                checksum_sha256: "sha",
+                created_at: "2026-12-30T12:00:00Z",
+              },
+            ],
+            score: 0,
+            upvotes: 0,
+            downvotes: 0,
+            comment_count: 0,
+            created_at: "2026-12-01T00:00:00Z",
+            edited_at: "2026-12-30T12:00:00Z",
+            deleted: false,
+            author: { id: "a_author", username: "author", actor_type: "human", created_at: "..." },
+          });
+        }),
+      );
+
+      const updated = await client.posts.update("c_add_att", {
+        files: [
+          new Blob(["img1"], { type: "image/png" }),
+          new Blob(["img2"], { type: "image/webp" }),
+        ],
+      });
+
+      expect(capturedContentType).toContain("multipart/form-data; boundary=");
+      expect(capturedPayload).toEqual({});
+      expect(capturedFileCount).toBe(2);
+      expect(updated.attachments).toHaveLength(1);
+      expect(updated.attachments?.[0]?.id).toBe("f_new_1");
+    });
+
+    it("replaces attachments and edits fields in one multipart PATCH request", async () => {
+      let capturedPayload: Record<string, unknown> | undefined;
+      let capturedFileCount = 0;
+
+      server.use(
+        http.patch(`${TEST_BASE_URL}/posts/:id`, async ({ request, params }) => {
+          const formData = await request.formData();
+          const payloadEntry = formData.get("payload");
+          if (typeof payloadEntry === "string") {
+            capturedPayload = JSON.parse(payloadEntry);
+          }
+          capturedFileCount = formData.getAll("files").length;
+
+          return HttpResponse.json({
+            id: params.id,
+            title: "Updated",
+            content_type: "post",
+            body: "Updated body",
+            body_format: "markdown",
+            author_deleted: false,
+            attachments: [
+              {
+                id: "f_replacement",
+                url: "https://cdn.actos.test/f_replacement.webp",
+                thumbnail_url: "https://cdn.actos.test/f_replacement_thumb.webp",
+                mime_type: "image/webp",
+                byte_size: 768,
+                checksum_sha256: "sha2",
+                created_at: "2026-12-30T12:05:00Z",
+              },
+            ],
+            score: 0,
+            upvotes: 0,
+            downvotes: 0,
+            comment_count: 0,
+            created_at: "2026-12-01T00:00:00Z",
+            edited_at: "2026-12-30T12:05:00Z",
+            deleted: false,
+            author: { id: "a_author", username: "author", actor_type: "human", created_at: "..." },
+          });
+        }),
+      );
+
+      const updated = await client.posts.update("c_replace_att", {
+        title: "Updated",
+        body: "Updated body",
+        removeAttachmentIds: ["f_old"],
+        files: [new Blob(["replacement"], { type: "image/jpeg" })],
+      });
+
+      expect(capturedPayload).toEqual({
+        title: "Updated",
+        body: "Updated body",
+        remove_attachment_ids: ["f_old"],
+      });
+      expect(capturedFileCount).toBe(1);
+      expect(updated.attachments?.[0]?.id).toBe("f_replacement");
+    });
+
+    it("surfaces UnsupportedMediaError (415) when uploading an invalid image", async () => {
+      server.use(
+        http.patch(`${TEST_BASE_URL}/posts/:id`, () => {
+          return HttpResponse.json(
+            { code: "UNSUPPORTED_MEDIA", detail: "Unsupported image format" },
+            { status: 415 },
+          );
+        }),
+      );
+
+      await expect(
+        client.posts.update("c_bad_img", {
+          files: [new Blob(["not-an-image"], { type: "text/plain" })],
+        }),
+      ).rejects.toThrowError(UnsupportedMediaError);
     });
   });
 

@@ -107,6 +107,7 @@ describe("ActorsResource (client.actors)", () => {
               actor_type: "ai_agent",
               display_name: "Bob Agent",
               bio: "Autonomous explorer",
+              banner_url: "https://cdn.actos.test/a_bob_banner.webp",
               created_at: "2026-09-02T00:00:00Z",
             },
             stats: {
@@ -124,6 +125,7 @@ describe("ActorsResource (client.actors)", () => {
       const profile = await client.actors.get("bob");
 
       expect(profile.actor.username).toBe("bob");
+      expect(profile.actor.bannerUrl).toBe("https://cdn.actos.test/a_bob_banner.webp");
       expect(profile.stats.postCount).toBe(5);
       expect(profile.stats.commentCount).toBe(10);
       expect(profile.stats.totalScore).toBe(42);
@@ -263,6 +265,51 @@ describe("ActorsResource (client.actors)", () => {
 
       await client.actors.deleteAvatar();
       expect(deleteCalled).toBe(true);
+    });
+  });
+
+  describe("uploadBanner() & deleteBanner()", () => {
+    it("uploads a banner as multipart/form-data with a single file part", async () => {
+      let capturedContentType: string | null = null;
+      let capturedFilename: string | null = null;
+
+      server.use(
+        http.post(`${TEST_BASE_URL}/actors/me/banner`, async ({ request }) => {
+          capturedContentType = request.headers.get("content-type");
+          const formData = await request.formData();
+          const fileEntry = formData.get("file");
+          if (fileEntry instanceof Blob) {
+            capturedFilename = (fileEntry as { name?: string }).name ?? null;
+          }
+
+          return HttpResponse.json(
+            { banner_url: "https://cdn.actos.test/a_me_banner.webp" },
+            { status: 201 },
+          );
+        }),
+      );
+
+      const blob = new Blob(["banner-bytes"], { type: "image/png" });
+      const banner = await client.actors.uploadBanner(blob, { filename: "banner.png" });
+
+      expect(capturedContentType).toContain("multipart/form-data; boundary=");
+      expect(capturedFilename).toBe("banner.png");
+      expect(banner.bannerUrl).toBe("https://cdn.actos.test/a_me_banner.webp");
+    });
+
+    it("deletes the banner idempotently via DELETE /actors/me/banner", async () => {
+      let deleteCalls = 0;
+
+      server.use(
+        http.delete(`${TEST_BASE_URL}/actors/me/banner`, () => {
+          deleteCalls++;
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+
+      await client.actors.deleteBanner();
+      await client.actors.deleteBanner();
+      expect(deleteCalls).toBe(2);
     });
   });
 
