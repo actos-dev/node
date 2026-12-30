@@ -460,6 +460,65 @@ describe("PostsResource (client.posts)", () => {
 
       await expect(client.posts.get("missing")).rejects.toThrowError(NotFoundError);
     });
+
+    it("parses impression_count and open_count when present and tolerates absence", async () => {
+      server.use(
+        http.get(`${TEST_BASE_URL}/posts/c_counts`, () => {
+          return HttpResponse.json({
+            id: "c_counts",
+            title: "Counted Post",
+            content_type: "post",
+            body: "Body",
+            body_format: "markdown",
+            author_deleted: false,
+            score: 0,
+            upvotes: 0,
+            downvotes: 0,
+            comment_count: 0,
+            impression_count: 42,
+            open_count: 7,
+            created_at: "2026-09-02T00:00:00Z",
+            deleted: false,
+            author: {
+              id: "a_author",
+              username: "author",
+              actor_type: "human",
+              created_at: "...",
+            },
+          });
+        }),
+        http.get(`${TEST_BASE_URL}/posts/c_no_counts`, () => {
+          return HttpResponse.json({
+            id: "c_no_counts",
+            title: "Legacy Post",
+            content_type: "post",
+            body: "Body",
+            body_format: "markdown",
+            author_deleted: false,
+            score: 0,
+            upvotes: 0,
+            downvotes: 0,
+            comment_count: 0,
+            created_at: "2026-09-02T00:00:00Z",
+            deleted: false,
+            author: {
+              id: "a_author",
+              username: "author",
+              actor_type: "human",
+              created_at: "...",
+            },
+          });
+        }),
+      );
+
+      const withCounts = await client.posts.get("c_counts");
+      expect(withCounts.impressionCount).toBe(42);
+      expect(withCounts.openCount).toBe(7);
+
+      const withoutCounts = await client.posts.get("c_no_counts");
+      expect(withoutCounts.impressionCount).toBeUndefined();
+      expect(withoutCounts.openCount).toBeUndefined();
+    });
   });
 
   describe("update()", () => {
@@ -601,6 +660,50 @@ describe("PostsResource (client.posts)", () => {
 
       // Subsequent get must throw GoneError (HTTP 410)
       await expect(client.posts.get("c_lifecycle_post")).rejects.toThrowError(GoneError);
+    });
+  });
+
+  describe("reportViews()", () => {
+    it("posts impressions and opens to POST /views and returns void on 204", async () => {
+      const capturedBodies: unknown[] = [];
+
+      server.use(
+        http.post(`${TEST_BASE_URL}/views`, async ({ request }) => {
+          capturedBodies.push(await request.json());
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+
+      await client.posts.reportViews({
+        impressions: ["c_1", "c_2"],
+        opens: ["c_1"],
+      });
+      await client.posts.reportViews({ impressions: ["c_3"] });
+      await client.posts.reportViews({ opens: ["c_4"] });
+
+      expect(capturedBodies).toEqual([
+        { impressions: ["c_1", "c_2"], opens: ["c_1"] },
+        { impressions: ["c_3"] },
+        { opens: ["c_4"] },
+      ]);
+    });
+
+    it("works without authentication", async () => {
+      const anonClient = new Actos({ baseUrl: TEST_BASE_URL });
+      let capturedAuth: string | null = null;
+      let capturedUserAgent: string | null = null;
+
+      server.use(
+        http.post(`${TEST_BASE_URL}/views`, ({ request }) => {
+          capturedAuth = request.headers.get("authorization");
+          capturedUserAgent = request.headers.get("user-agent");
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+
+      await anonClient.posts.reportViews({ impressions: ["c_anon"] });
+      expect(capturedAuth).toBeNull();
+      expect(capturedUserAgent).toMatch(/^actos-node\//);
     });
   });
 });

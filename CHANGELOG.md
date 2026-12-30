@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Post view counts (`impressionCount`, `openCount` optional on `Post`) and `client.posts.reportViews(input)` (`POST /views`), plus `ReportViewsInput` / `ReportViewsRequest` types. Documented that `client.posts.get()` counts as an open for SDK clients while listing posts does not count as an impression.
+- Community profile fields: `iconUrl`, `bannerUrl`, and `rules` on `Community` (optional for compatibility with responses that omit them), and `onlineCount` on `CommunityDetail` returned by `client.communities.get()`.
+- `rules` support on `client.communities.update()` (omitting keeps current rules, `[]` clears them, an array replaces all rules in display order).
+- `client.communities.uploadIcon()`, `client.communities.deleteIcon()`, `client.communities.uploadBanner()`, and `client.communities.deleteBanner()`, plus `CommunityRule`, `CommunityDetail`, `CommunityIconResponse`, and `CommunityBannerResponse` types. Documented that image URLs may be relative to the API origin and that private community images require the API key.
+
+### Changed
+
+- Refreshed `openapi.json` from `actos-dev/backend` `main` (`26422e8`) and regenerated `src/generated/schema.d.ts`.
+- `client.communities.get()` now returns `Promise<CommunityDetail>` (extending `Community` with `onlineCount`).
+
 ## [0.4.0] - 2026-12-26
 
 Syncs the SDK with live Actos backend `v0.3.0` (`cad1afa`, 62 paths / 77 operations),

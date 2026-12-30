@@ -70,8 +70,21 @@ export interface GetLegalDocumentOptions {
 }
 
 // Community Types
-export type Community = CamelCase<Schema["CommunitySummary"]>;
+export type CommunityRule = CamelCase<Schema["CommunityRule"]>;
+export type CommunityIconResponse = CamelCase<Schema["CommunityIconResponse"]>;
+export type CommunityBannerResponse = CamelCase<Schema["CommunityBannerResponse"]>;
+export type Community = Omit<
+  CamelCase<Schema["CommunitySummary"]>,
+  "iconUrl" | "bannerUrl" | "rules"
+> & {
+  iconUrl?: string | null;
+  bannerUrl?: string | null;
+  rules?: CommunityRule[];
+};
 export type CommunitySummary = Community;
+export type CommunityDetail = Community & {
+  onlineCount?: number | null;
+};
 export type CommunityRef = CamelCase<Schema["CommunityRefSummary"]>;
 export type CommunityRefSummary = CommunityRef;
 export type CommunityMember = CamelCase<Schema["CommunityMemberSummary"]>;
@@ -255,6 +268,8 @@ export interface CommentThreadResponse {
 // Request / Input Types
 export type CreatePostInput = Schema["CreatePostRequest"];
 export type UpdatePostInput = Schema["UpdatePostRequest"];
+export type ReportViewsInput = CamelCase<Schema["ReportViewsRequest"]>;
+export type ReportViewsRequest = ReportViewsInput;
 // Report & Admin Types
 export type ReportStatus = "pending" | "resolved" | "dismissed";
 
@@ -341,6 +356,11 @@ export interface CreateCommunityInput {
 export interface UpdateCommunityInput {
   description?: string | null;
   visibility?: CommunityVisibility | null;
+  /**
+   * Replaces all rules in display order (up to 10 rules).
+   * Omit to keep existing rules; pass `[]` to clear them.
+   */
+  rules?: CommunityRule[] | null;
 }
 
 export interface SuccessorInput {

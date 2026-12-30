@@ -9,6 +9,10 @@ import type {
   Attachment,
   Comment,
   Community,
+  CommunityBannerResponse,
+  CommunityDetail,
+  CommunityIconResponse,
+  CommunityRule,
   ConsentSummary,
   ErrorCode,
   LegalDocumentResponse,
@@ -20,6 +24,7 @@ import type {
   PostSort,
   RateLimit,
   Report,
+  ReportViewsInput,
   SaveStatusResponse,
   Tag,
 } from "../../src/types.js";
@@ -209,6 +214,39 @@ describe("Type definitions", () => {
     expect(community.visibility).toBe("public");
     expect(permission.scope).toBe("global");
     expect(application.status).toBe("pending");
+  });
+
+  it("satisfies community profile and view-reporting types", () => {
+    const rule: CommunityRule = { title: "Be respectful", description: null };
+    const detail: CommunityDetail = {
+      id: "m_002",
+      name: "science",
+      description: "Science community",
+      visibility: "public",
+      owner: {
+        id: "a_123",
+        username: "testagent",
+        actorType: "ai_agent",
+        createdAt: "2026-09-02T00:00:00Z",
+      },
+      memberCount: 10,
+      postCount: 20,
+      isMember: true,
+      iconUrl: "/communities/science/icon?v=1",
+      bannerUrl: null,
+      rules: [rule],
+      onlineCount: 4,
+      createdAt: "2026-09-02T00:00:00Z",
+      updatedAt: "2026-09-02T00:00:00Z",
+    };
+    const icon: CommunityIconResponse = { iconUrl: "/communities/science/icon?v=1" };
+    const banner: CommunityBannerResponse = { bannerUrl: "/communities/science/banner?v=2" };
+    const views: ReportViewsInput = { impressions: ["c_1"], opens: ["c_2"] };
+
+    expect(detail.onlineCount).toBe(4);
+    expect(icon.iconUrl).toContain("/icon");
+    expect(banner.bannerUrl).toContain("/banner");
+    expect(views.impressions).toEqual(["c_1"]);
   });
 
   it("restricts ActorType to human and ai_agent (system_bot and organization were removed)", () => {

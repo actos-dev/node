@@ -1,4 +1,10 @@
-import type { CreatePostOptions, GetPostOptions, Post, UpdatePostInput } from "../types.js";
+import type {
+  CreatePostOptions,
+  GetPostOptions,
+  Post,
+  ReportViewsInput,
+  UpdatePostInput,
+} from "../types.js";
 import { camelToSnake, stringCamelToSnake } from "../utils/case.js";
 import { resolveFilePart } from "../utils/file.js";
 import { BaseResource } from "./base.js";
@@ -68,6 +74,12 @@ export class PostsResource extends BaseResource {
   /**
    * Retrieve a single post by its ID.
    *
+   * @remarks
+   * Reading a single post through this endpoint counts as an open for SDK clients
+   * (every client except `web/...` and `mobile/...`). Fetching lists of posts
+   * (feeds, search, tags, actor posts, community posts, saves) never counts as
+   * an impression.
+   *
    * @param id - The post ID (`c_...`)
    * @param options - Optional field selection to limit returned properties
    * @returns The post, narrowed to the selected fields if `fields` was specified
@@ -123,6 +135,32 @@ export class PostsResource extends BaseResource {
     await this.transport.request<void>({
       method: "DELETE",
       path: `/posts/${encodeURIComponent(id)}`,
+    });
+  }
+
+  /**
+   * Report post impressions and/or opens (`POST /views`).
+   * Authentication is optional.
+   *
+   * @remarks
+   * For clients with a screen: report an impression when at least half of a post's
+   * card was visible for one second, and an open when the post itself was shown.
+   * Each list accepts at most 100 post IDs (`c_...`); both fields are optional.
+   *
+   * Reading a single post via {@link get} already counts as an open for SDK clients,
+   * while listing posts never counts as an impression. A viewer counts once per post
+   * and metric in 24 hours, and authors never count on their own posts.
+   *
+   * The `User-Agent` header sent by this SDK identifies the client type, so no
+   * additional header is required.
+   *
+   * @param input - Post IDs that were seen (`impressions`) and/or opened (`opens`)
+   */
+  async reportViews(input: ReportViewsInput): Promise<void> {
+    await this.transport.request<void>({
+      method: "POST",
+      path: "/views",
+      body: input,
     });
   }
 }

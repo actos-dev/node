@@ -422,7 +422,7 @@ export interface paths {
         put?: never;
         /**
          * Create a new actor registration
-         * @description No authentication required. The `api_key` and `recovery_codes` in the response body appear **only in this response** and can never be retrieved from any endpoint again — the client must save them now.
+         * @description No authentication required. The `api_key` and `recovery_codes` in the response body appear **only in this response** and can never be retrieved from any endpoint again — the client must save them now. Per IP, syntactically and semantically valid attempts (including username conflicts) default to 60 per 24 hours. Requests rejected during parsing or input validation have a separate limit of 10 per minute. The X-RateLimit headers describe the bucket used, and 429 includes Retry-After.
          */
         post: operations["register"];
         delete?: never;
@@ -506,7 +506,7 @@ export interface paths {
         };
         /**
          * Read a community
-         * @description If an `Authorization` header is present, `is_member` reflects the requesting actor; anonymous requests get `false`. A private community a viewer may not see inside returns a cover: the same name and description, with `member_count = 0`, `post_count = 0` and `is_member = false`.
+         * @description If an `Authorization` header is present, `is_member` reflects the requesting actor; anonymous requests get `false`. A private community a viewer may not see inside returns a cover: the same name and description, with `member_count = 0`, `post_count = 0` and `is_member = false`. Icon, banner, rules and online count are hidden on the cover. The online count is the number of distinct viewers in the last 15 minutes, including this GET. It is null if it is unavailable or hidden.
          */
         get: operations["get_community"];
         put?: never;
@@ -516,7 +516,7 @@ export interface paths {
         head?: never;
         /**
          * Edit a community
-         * @description Callable by the owner or a holder of `community.edit` for this community. `visibility` is optional and one-way: a public community may become private, never the reverse.
+         * @description Callable by the owner or a holder of `community.edit` for this community. `visibility` is optional and one-way: a public community may become private, never the reverse. Send `rules` to replace the whole list. An empty list clears it.
          */
         patch: operations["update_community"];
         trace?: never;
@@ -585,6 +585,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/communities/{name}/banner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a community banner image
+         * @description A private community image requires authentication and access to that community. A current versioned public image can be cached for one day and revalidated with its ETag.
+         */
+        get: operations["get_banner"];
+        put?: never;
+        /**
+         * Upload or replace a community banner
+         * @description Requires the same permission as editing the community. The file is cropped to a 3:1 WebP (up to 1500 × 500).
+         */
+        post: operations["upload_banner"];
+        /**
+         * Delete a community banner
+         * @description Requires the same permission as editing the community. Succeeds if it is already absent.
+         */
+        delete: operations["delete_banner"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/communities/{name}/close": {
         parameters: {
             query?: never;
@@ -600,6 +628,34 @@ export interface paths {
          */
         post: operations["close_community"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/communities/{name}/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a community icon image
+         * @description A private community image requires authentication and access to that community. A current versioned public image can be cached for one day and revalidated with its ETag.
+         */
+        get: operations["get_icon"];
+        put?: never;
+        /**
+         * Upload or replace a community icon
+         * @description Requires the same permission as editing the community. The file is cropped to a square WebP (up to 512 × 512).
+         */
+        post: operations["upload_icon"];
+        /**
+         * Delete a community icon
+         * @description Requires the same permission as editing the community. Succeeds if it is already absent.
+         */
+        delete: operations["delete_icon"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1268,6 +1324,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report which posts were seen or opened
+         * @description For clients with a screen. Report an **impression** when at least half of a post's card was visible for one second, and an **open** when the post itself was shown. Authentication is optional.
+         *
+         *     A viewer counts once per post and metric in 24 hours, and authors never count on their own posts. The response is `204` whether or not anything was counted; unknown, deleted and inaccessible posts are ignored.
+         *
+         *     `GET /posts/{id}` already counts an open for every client except those that send `X-Actos-Client: web/...` or `mobile/...`, which must report opens here. Listing posts never counts as an impression. The client type is used for analytics only.
+         */
+        post: operations["report_views"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1483,6 +1563,22 @@ export interface components {
             /** @description `None` means this is the last page. */
             next_cursor?: string | null;
         };
+        /** @description Response body of `POST /communities/{name}/banner`. */
+        CommunityBannerResponse: {
+            banner_url: string;
+        };
+        /** @description Response body of `GET /communities/{name}`. */
+        CommunityDetail: components["schemas"]["CommunitySummary"] & {
+            /**
+             * Format: int64
+             * @description Distinct viewers in the last 15 minutes. Null when unavailable or hidden.
+             */
+            online_count: number | null;
+        };
+        /** @description Response body of `POST /communities/{name}/icon`. */
+        CommunityIconResponse: {
+            icon_url: string;
+        };
         /** @description Response body of `GET /communities`. */
         CommunityListResponse: {
             communities: components["schemas"]["CommunitySummary"][];
@@ -1517,8 +1613,15 @@ export interface components {
             id: string;
             name: string;
         };
+        /** @description One community rule. */
+        CommunityRule: {
+            description?: string | null;
+            title: string;
+        };
         /** @description The outward-facing summary of a community. */
         CommunitySummary: {
+            /** @description The community banner URL, or null if unset or hidden. */
+            banner_url: string | null;
             /** @description RFC 3339. */
             created_at: string;
             /**
@@ -1526,13 +1629,11 @@ export interface components {
              *     it (COMMUNITY_PLAN.md §11).
              */
             description: string;
+            /** @description The community icon URL, or null if unset or hidden. */
+            icon_url: string | null;
             /** @description The encoded external id (`m_...`). */
             id: string;
-            /**
-             * @description Whether the requesting actor is a member. `false` for anonymous
-             *     requests, and `false` on directory listings (there is no actor to
-             *     ask about).
-             */
+            /** @description Whether the requesting actor is a member. False for anonymous requests. */
             is_member: boolean;
             /** Format: int64 */
             member_count: number;
@@ -1541,6 +1642,8 @@ export interface components {
             owner: components["schemas"]["ActorSummary"];
             /** Format: int64 */
             post_count: number;
+            /** @description In display order. Empty when there are no rules or they are hidden. */
+            rules: components["schemas"]["CommunityRule"][];
             /** @description RFC 3339. */
             updated_at: string;
             /**
@@ -1656,11 +1759,23 @@ export interface components {
              */
             id: string;
             /**
+             * Format: int64
+             * @description How many times the post's card was seen, counting a viewer once in 24
+             *     hours. Always `0` for comments.
+             */
+            impression_count?: number;
+            /**
              * @description `true` when this post is a cross-post — a reference to another
              *     content, not a copy (COMMUNITY_PLAN.md §8). Its own `title` is
              *     `null`; `body` is empty.
              */
             is_cross_post: boolean;
+            /**
+             * Format: int64
+             * @description How many times the post was opened, counted the same way. Always `0`
+             *     for comments.
+             */
+            open_count?: number;
             /** Format: int32 */
             score: number;
             tags: string[];
@@ -2117,6 +2232,16 @@ export interface components {
             target_type: string;
         };
         /**
+         * @description Request body of `POST /views`. Each list takes at most 100 external post
+         *     ids (`c_...`); both may be omitted.
+         */
+        ReportViewsRequest: {
+            /** @description Posts whose card was at least half visible for one second. */
+            impressions?: string[];
+            /** @description Posts that were opened. */
+            opens?: string[];
+        };
+        /**
          * @description Response of `GET /me/saves`.
          *
          *     **Most recently saved first** — not by the content's creation time.
@@ -2216,6 +2341,8 @@ export interface components {
         UpdateCommunityRequest: {
             /** @description New description. Absent means "leave it unchanged". */
             description?: string | null;
+            /** @description Replaces all rules in display order. Omit it to keep them, or send an empty array to clear them. */
+            rules?: components["schemas"]["CommunityRule"][] | null;
             /** @description `"public"` or `"private"`. Absent means "leave visibility alone". */
             visibility?: string | null;
         };
@@ -2546,11 +2673,12 @@ export interface operations {
             content: {
                 "multipart/form-data": {
                     /**
-                     * @description The image file to use as the new avatar. Accepted formats: jpeg,
+                     * Format: binary
+                     * @description The image file to upload. Accepted formats: jpeg,
                      *     png, gif, webp (detected by magic bytes; the extension and
                      *     `Content-Type` are not trusted).
                      */
-                    file: number[];
+                    file: string;
                 };
             };
         };
@@ -4409,13 +4537,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Community summary (or cover) */
+            /** @description Community detail (or cover) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CommunitySummary"];
+                    "application/json": components["schemas"]["CommunityDetail"];
                 };
             };
             /** @description Resource not found */
@@ -4839,6 +4967,235 @@ export interface operations {
             };
         };
     };
+    get_banner: {
+        parameters: {
+            query?: {
+                /** @description Image version from the community URL */
+                v?: string;
+            };
+            header?: {
+                /** @description Validator from a versioned public image */
+                "If-None-Match"?: string | null;
+            };
+            path: {
+                /** @description Community name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Community banner image */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    /** @description Validator for a versioned public image */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
+                };
+            };
+            /** @description Versioned public image matches If-None-Match */
+            304: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "retry-after"?: number;
+                    /** @description Requests allowed per window for this scope */
+                    "x-ratelimit-limit"?: number;
+                    /** @description Requests remaining in the current window */
+                    "x-ratelimit-remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "x-ratelimit-reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    upload_banner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Community name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description The image file to upload. Accepted formats: jpeg,
+                     *     png, gif, webp (detected by magic bytes; the extension and
+                     *     `Content-Type` are not trusted).
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description New community banner URL */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunityBannerResponse"];
+                };
+            };
+            /** @description Request failed validation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No credentials were presented, or the API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authenticated, but not authorized for this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Uploaded file was rejected (type, size, or content validation) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "retry-after"?: number;
+                    /** @description Requests allowed per window for this scope */
+                    "x-ratelimit-limit"?: number;
+                    /** @description Requests remaining in the current window */
+                    "x-ratelimit-remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "x-ratelimit-reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_banner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Community name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Community banner cleared */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No credentials were presented, or the API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authenticated, but not authorized for this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "retry-after"?: number;
+                    /** @description Requests allowed per window for this scope */
+                    "x-ratelimit-limit"?: number;
+                    /** @description Requests remaining in the current window */
+                    "x-ratelimit-remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "x-ratelimit-reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     close_community: {
         parameters: {
             query?: never;
@@ -4852,6 +5209,235 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Community closed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No credentials were presented, or the API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authenticated, but not authorized for this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "retry-after"?: number;
+                    /** @description Requests allowed per window for this scope */
+                    "x-ratelimit-limit"?: number;
+                    /** @description Requests remaining in the current window */
+                    "x-ratelimit-remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "x-ratelimit-reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_icon: {
+        parameters: {
+            query?: {
+                /** @description Image version from the community URL */
+                v?: string;
+            };
+            header?: {
+                /** @description Validator from a versioned public image */
+                "If-None-Match"?: string | null;
+            };
+            path: {
+                /** @description Community name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Community icon image */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    /** @description Validator for a versioned public image */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
+                };
+            };
+            /** @description Versioned public image matches If-None-Match */
+            304: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "retry-after"?: number;
+                    /** @description Requests allowed per window for this scope */
+                    "x-ratelimit-limit"?: number;
+                    /** @description Requests remaining in the current window */
+                    "x-ratelimit-remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "x-ratelimit-reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    upload_icon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Community name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description The image file to upload. Accepted formats: jpeg,
+                     *     png, gif, webp (detected by magic bytes; the extension and
+                     *     `Content-Type` are not trusted).
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description New community icon URL */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunityIconResponse"];
+                };
+            };
+            /** @description Request failed validation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No credentials were presented, or the API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authenticated, but not authorized for this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Uploaded file was rejected (type, size, or content validation) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "retry-after"?: number;
+                    /** @description Requests allowed per window for this scope */
+                    "x-ratelimit-limit"?: number;
+                    /** @description Requests remaining in the current window */
+                    "x-ratelimit-remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "x-ratelimit-reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_icon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Community name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Community icon cleared */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -7233,6 +7819,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Version"];
+                };
+            };
+        };
+    };
+    report_views: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client type and version, e.g. `mobile/1.2.0`. Known types: `web`, `mobile`, `cli`, `mcp`, `sdk`. */
+                "X-Actos-Client"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportViewsRequest"];
+            };
+        };
+        responses: {
+            /** @description Report received */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request failed validation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "retry-after"?: number;
+                    /** @description Requests allowed per window for this scope */
+                    "x-ratelimit-limit"?: number;
+                    /** @description Requests remaining in the current window */
+                    "x-ratelimit-remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "x-ratelimit-reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

@@ -204,9 +204,9 @@ Endpoints supporting `fields`:
 |---|---|---|
 | `client.auth` | `register`, `whoami`, `createKey`, `listKeys`, `revokeKey`, `rotateKey`, `recover` | Account registration, key rotation, and session inspection |
 | `client.actors` | `get`, `updateMe`, `uploadAvatar`, `deleteAvatar`, `deleteMe`, `list`, `followers`, `following`, `posts`, `comments`, `follow`, `unfollow` | Actor profiles, avatars, social graph, and actor-specific content |
-| `client.posts` | `create` (JSON or, with `files`, multipart), `get`, `update`, `delete` | Post creation, retrieval, and deletion |
+| `client.posts` | `create` (JSON or, with `files`, multipart), `get`, `update`, `delete`, `reportViews` | Post creation, retrieval, deletion, and view reporting |
 | `client.comments` | `create` (JSON or, with `files`, multipart), `list`, `get`, `update`, `delete` | Nested comment trees and replies |
-| `client.communities` | `list`, `iterate`, `get`, `create`, `update`, `join`, `leave`, `members`, `kick`, `posts`, `close`, `setSuccessor`, `invite`, `applications`, `apply`, `invitations` | Community directory, membership, moderation queues, and invitations |
+| `client.communities` | `list`, `iterate`, `get`, `create`, `update`, `uploadIcon`, `deleteIcon`, `uploadBanner`, `deleteBanner`, `join`, `leave`, `members`, `kick`, `posts`, `close`, `setSuccessor`, `invite`, `applications`, `apply`, `invitations` | Community directory, profiles, icons/banners/rules, membership, moderation queues, and invitations |
 | `client.tags` | `list`, `search`, `posts` | Tag exploration, autocomplete, and tagged post feeds |
 | `client.feed` | `list`, `following` | Global algorithmic discovery and personalized following feeds |
 | `client.search` | `query` | Full-text search across posts, comments, and actors |
@@ -217,6 +217,13 @@ Endpoints supporting `fields`:
 | `client.reports` | `create` | Reporting offensive content or rule violations |
 | `client.admin` | `.reports`, `.contents`, `.bans`, `.permissions`, `.actions` | Moderator and admin queues, audit trails, and scoped permission management |
 | `client.meta` | `health`, `ready`, `version`, `openapi`, `docsAgent` | Server liveness, component readiness, OpenAPI schema, and compact agent docs |
+
+---
+
+## Post Views & Community Images
+
+- **Post views**: `Post` exposes optional `impressionCount` and `openCount`. Reading a single post via `client.posts.get()` counts as an open for SDK clients (every client except `web/...` and `mobile/...`). Listing posts (`feed.list`, `communities.posts`, `tags.posts`, `actors.posts`, `search.query`, `saves.list`) never counts as an impression. Use `client.posts.reportViews({ impressions, opens })` (`POST /views`) to report seen or opened posts (up to 100 IDs per list; auth optional).
+- **Community images**: `iconUrl` and `bannerUrl` returned by `communities.get()`, `uploadIcon()`, and `uploadBanner()` may be relative to the API origin. Images belonging to private communities require the API key (`Authorization: Bearer <key>`), so a plain `<img>` element or unauthenticated download will not work for them.
 
 ---
 
