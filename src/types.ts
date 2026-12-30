@@ -43,14 +43,22 @@ export type TagMatch = CamelCase<Schema["TagMatch"]>;
 
 export type Attachment = CamelCase<Schema["UploadResponse"]>;
 export type Avatar = CamelCase<Schema["AvatarResponse"]>;
+export type BannerResponse = CamelCase<Schema["BannerResponse"]>;
 
 export type Report = CamelCase<Schema["ReportSummary"]>;
 export type ApiKey = CamelCase<Schema["ApiKeySummary"]>;
 export type Ban = CamelCase<Schema["BanSummary"]>;
 export type AdminAction = CamelCase<Schema["AdminActionSummary"]>;
 export type SearchResult = CamelCase<Schema["ContentSearchResponse"]>;
+export type FieldError = CamelCase<Schema["FieldError"]>;
 export type ProblemDetails = CamelCase<Schema["ProblemDetails"]>;
 export type AppVersion = CamelCase<Schema["Version"]>;
+export type TagLimits = CamelCase<Schema["TagLimits"]>;
+export type ContentLimits = CamelCase<Schema["ContentLimits"]>;
+export type ProfileLimits = CamelCase<Schema["ProfileLimits"]>;
+export type CommunityLimits = CamelCase<Schema["CommunityLimits"]>;
+export type MediaLimits = CamelCase<Schema["MediaLimits"]>;
+export type LimitsResponse = CamelCase<Schema["LimitsResponse"]>;
 export type NotificationSummary = CamelCase<Schema["NotificationSummary"]>;
 export type InboxResponse = CamelCase<Schema["InboxResponse"]>;
 export type MarkAllReadResponse = CamelCase<Schema["MarkAllReadResponse"]>;
@@ -248,7 +256,21 @@ export interface CreateCommentInput {
 }
 
 export interface UpdateCommentInput {
-  body: string;
+  /**
+   * Updated comment text. Omit to keep the current body.
+   */
+  body?: string | null;
+  /**
+   * External IDs (`f_...`) of attachments to remove from the comment.
+   * Omit to keep every existing image.
+   */
+  removeAttachmentIds?: string[] | null;
+  /**
+   * Images to add after any removals (up to 4 images total after the edit).
+   * When given, the request is sent as `multipart/form-data` with a `payload`
+   * JSON part and repeated `files` parts.
+   */
+  files?: UploadFileInput[];
 }
 
 export interface ListCommentsParams {
@@ -267,7 +289,25 @@ export interface CommentThreadResponse {
 
 // Request / Input Types
 export type CreatePostInput = Schema["CreatePostRequest"];
-export type UpdatePostInput = Schema["UpdatePostRequest"];
+export interface UpdatePostInput {
+  title?: string | null;
+  body?: string | null;
+  /**
+   * Replacement tags. Omit to keep existing tags, or pass `[]` to clear them.
+   */
+  tags?: string[] | null;
+  /**
+   * External IDs (`f_...`) of attachments to remove from the post.
+   * Omit to keep every existing image.
+   */
+  removeAttachmentIds?: string[] | null;
+  /**
+   * Images to add after any removals (up to 4 images total after the edit).
+   * When given, the request is sent as `multipart/form-data` with a `payload`
+   * JSON part and repeated `files` parts.
+   */
+  files?: UploadFileInput[];
+}
 export type ReportViewsInput = CamelCase<Schema["ReportViewsRequest"]>;
 export type ReportViewsRequest = ReportViewsInput;
 // Report & Admin Types

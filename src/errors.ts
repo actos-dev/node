@@ -1,4 +1,4 @@
-import type { ErrorCode, LegalProblemLinks, RateLimit } from "./types.js";
+import type { ErrorCode, FieldError, LegalProblemLinks, RateLimit } from "./types.js";
 import { snakeToCamel } from "./utils/case.js";
 
 /**
@@ -50,6 +50,7 @@ export interface ActosAPIErrorOptions {
   type?: string;
   requestId?: string | null;
   legal?: LegalProblemLinks;
+  errors?: FieldError[];
   rawBody?: unknown;
   cause?: unknown;
 }
@@ -61,6 +62,7 @@ export interface SubclassErrorOptions {
   type?: string;
   requestId?: string | null;
   legal?: LegalProblemLinks;
+  errors?: FieldError[];
   rawBody?: unknown;
   cause?: unknown;
 }
@@ -79,6 +81,7 @@ export class ActosAPIError extends ActosError {
   readonly type?: string;
   readonly requestId?: string | null;
   readonly legal?: LegalProblemLinks;
+  readonly errors?: FieldError[];
   readonly rawBody?: unknown;
 
   constructor(options: ActosAPIErrorOptions) {
@@ -95,6 +98,7 @@ export class ActosAPIError extends ActosError {
     this.type = options.type;
     this.requestId = options.requestId;
     this.legal = options.legal;
+    this.errors = options.errors;
     this.rawBody = options.rawBody;
   }
 }
@@ -358,6 +362,7 @@ export function createAPIError(params: CreateAPIErrorParams): ActosAPIError {
   let type: string | undefined;
   let requestId = params.requestId ?? params.headers?.get("x-request-id") ?? null;
   let legal: LegalProblemLinks | undefined;
+  let errors: FieldError[] | undefined;
   const rawBody = params.data;
 
   if (typeof params.data === "object" && params.data !== null) {
@@ -376,6 +381,12 @@ export function createAPIError(params: CreateAPIErrorParams): ActosAPIError {
     }
     if (typeof obj.legal === "object" && obj.legal !== null && !Array.isArray(obj.legal)) {
       legal = snakeToCamel<LegalProblemLinks>(obj.legal);
+    }
+    if (
+      Array.isArray(obj.errors) &&
+      obj.errors.every((item) => typeof item === "object" && item !== null && !Array.isArray(item))
+    ) {
+      errors = snakeToCamel<FieldError[]>(obj.errors);
     }
     if (!requestId) {
       if (typeof obj.request_id === "string") {
@@ -427,6 +438,7 @@ export function createAPIError(params: CreateAPIErrorParams): ActosAPIError {
     type,
     requestId,
     legal,
+    errors,
     rawBody,
     cause: params.cause,
   };

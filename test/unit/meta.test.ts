@@ -84,6 +84,54 @@ describe("MetaResource (client.meta)", () => {
     expect(spec).toEqual(mockSpec);
   });
 
+  it("fetches validation and upload limits via GET /limits", async () => {
+    server.use(
+      http.get(`${TEST_BASE_URL}/limits`, () => {
+        return HttpResponse.json({
+          tags: {
+            max_per_post: 5,
+            min_length: 2,
+            max_length: 32,
+            pattern: "^[a-z0-9-]+$",
+          },
+          content: {
+            title_max_length: 200,
+            body_max_length: 10000,
+          },
+          profile: {
+            username_min_length: 3,
+            username_max_length: 32,
+            username_pattern: "^[a-z0-9_-]+$",
+            display_name_max_length: 64,
+            bio_max_length: 500,
+          },
+          community: {
+            name_min_length: 3,
+            name_max_length: 32,
+            name_pattern: "^[a-z0-9-]+$",
+            description_max_length: 500,
+            max_per_owner: 5,
+          },
+          media: {
+            max_images_per_content: 4,
+            max_bytes_per_image: 10485760,
+            allowed_image_types: ["image/jpeg", "image/png", "image/gif", "image/webp"],
+            max_dimension_px: 4096,
+            max_pixels: 16777216,
+          },
+        });
+      }),
+    );
+
+    const limits = await client.meta.limits();
+    expect(limits.tags.maxPerPost).toBe(5);
+    expect(limits.content.titleMaxLength).toBe(200);
+    expect(limits.profile.displayNameMaxLength).toBe(64);
+    expect(limits.community.maxPerOwner).toBe(5);
+    expect(limits.media.maxImagesPerContent).toBe(4);
+    expect(limits.media.allowedImageTypes).toContain("image/webp");
+  });
+
   it("fetches compact plain-text agent documentation via GET /docs/agent", async () => {
     let capturedAccept: string | null = null;
     const sampleDocs = "# Actos API Reference\n\nGET /feed\n";

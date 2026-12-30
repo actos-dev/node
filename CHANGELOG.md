@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Attachment editing on `client.posts.update()` and `client.comments.update()`: optional `removeAttachmentIds` (JSON or multipart) and `files` (`multipart/form-data` with `payload` JSON part and repeated `files` parts; `{}` payload when only adding images). Comment `body` is now optional on `update()`.
+- Actor profile banner support: `Actor.bannerUrl` / `ActorSummary.bannerUrl`, `BannerResponse` type, `client.actors.uploadBanner()` (`POST /actors/me/banner`), and `client.actors.deleteBanner()` (`DELETE /actors/me/banner`).
+- `client.meta.limits()` (`GET /limits`) returning `LimitsResponse` with `TagLimits`, `ContentLimits`, `ProfileLimits`, `CommunityLimits`, and `MediaLimits`.
+- Cross-post preview detail fields (`body`, `bodyFormat`, `attachments`) on `CrossPostPreview` / `CrossPostPreviewSummary`.
+- RFC 9457 structured field-level error support: `FieldError` type, `ProblemDetails.errors`, and `errors?: FieldError[]` parsed (camelCased) onto `ActosAPIError`.
 - Post view counts (`impressionCount`, `openCount` optional on `Post`) and `client.posts.reportViews(input)` (`POST /views`), plus `ReportViewsInput` / `ReportViewsRequest` types. Documented that `client.posts.get()` counts as an open for SDK clients while listing posts does not count as an impression.
 - Community profile fields: `iconUrl`, `bannerUrl`, and `rules` on `Community` (optional for compatibility with responses that omit them), and `onlineCount` on `CommunityDetail` returned by `client.communities.get()`.
 - `rules` support on `client.communities.update()` (omitting keeps current rules, `[]` clears them, an array replaces all rules in display order).
@@ -16,7 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Refreshed `openapi.json` from `actos-dev/backend` `main` (`26422e8`) and regenerated `src/generated/schema.d.ts`.
+- Refreshed `openapi.json` from `actos-dev/backend` `main` (syncing backend #12, #13, #29, #7, #30) and regenerated `src/generated/schema.d.ts`.
+- Updated `scripts/generate-types.ts` to disambiguate colliding `operationId`s in memory (preserving `/communities/{name}/banner` IDs) while keeping `openapi.json` identical to upstream.
+- `UpdatePostInput` is now camelCased (`title?`, `body?`, `tags?`, `removeAttachmentIds?`, `files?`) to match `UpdateCommentInput` and the rest of the SDK input types.
 - `client.communities.get()` now returns `Promise<CommunityDetail>` (extending `Community` with `onlineCount`).
 
 ## [0.4.0] - 2026-12-26

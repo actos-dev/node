@@ -108,18 +108,47 @@ export class PostsResource extends BaseResource {
   }
 
   /**
-   * Update the title, body, and/or tags of an existing post.
+   * Update the title, body, tags, and/or attachments of an existing post.
    * Requires authentication `[A]`.
    *
+   * @remarks
+   * **Images (`input.files` / `input.removeAttachmentIds`)**: when `files` is omitted or empty,
+   * the request stays plain `application/json` (supporting field edits and removing existing
+   * attachments via `removeAttachmentIds`). When one or more `files` are provided, the request
+   * is sent as `multipart/form-data`, with the JSON fields carried in a `payload` part (`{}` if
+   * only adding images) and each image appended as a `files` part. At most 4 images total may
+   * remain after the edit; the operation is all-or-nothing.
+   *
    * @param id - ID of the post to update
-   * @param input - Updated title, body, and/or replacement tags (omit `tags` to keep existing tags, pass `[]` to clear them)
+   * @param input - Updated title, body, replacement tags (omit to keep, `[]` to clear), attachment IDs to remove, and/or images to add
    * @returns The updated post
    */
   async update(id: string, input: UpdatePostInput): Promise<Post> {
+    const payload = {
+      title: input.title,
+      body: input.body,
+      tags: input.tags,
+      removeAttachmentIds: input.removeAttachmentIds,
+    };
+
+    let body: unknown = payload;
+
+    if (input.files && input.files.length > 0) {
+      const formData = new FormData();
+      formData.append("payload", JSON.stringify(camelToSnake(payload)));
+
+      for (const [index, file] of input.files.entries()) {
+        const { blob, filename } = await resolveFilePart(file, undefined, `file-${index}.bin`);
+        formData.append("files", blob, filename);
+      }
+
+      body = formData;
+    }
+
     const res = await this.transport.request<Post>({
       method: "PATCH",
       path: `/posts/${encodeURIComponent(id)}`,
-      body: input,
+      body,
     });
 
     return res.data;

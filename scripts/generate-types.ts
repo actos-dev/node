@@ -67,6 +67,72 @@ async function resolveSpec(
   );
 }
 
+const HTTP_METHODS = new Set(["get", "post", "put", "patch", "delete", "head", "options", "trace"]);
+
+/**
+ * Disambiguate colliding operationIds in memory without mutating the source spec
+ * (e.g. backend currently reuses upload_banner/delete_banner across actor and community paths).
+ * Preserves /communities/ operationIds when colliding so existing generated keys remain stable.
+ */
+function disambiguateOperationIds(spec: OpenAPI3): OpenAPI3 {
+  const paths = spec.paths;
+  if (!paths) return spec;
+
+  const byOpId = new Map<string, Array<{ pathKey: string; method: string }>>();
+  for (const [pathKey, pathItem] of Object.entries(paths)) {
+    if (!pathItem || typeof pathItem !== "object") continue;
+    for (const [method, operation] of Object.entries(pathItem)) {
+      if (!HTTP_METHODS.has(method.toLowerCase())) continue;
+      if (!operation || typeof operation !== "object") continue;
+      const opId = (operation as { operationId?: unknown }).operationId;
+      if (typeof opId !== "string" || opId.length === 0) continue;
+      const entries = byOpId.get(opId) ?? [];
+      entries.push({ pathKey, method });
+      byOpId.set(opId, entries);
+    }
+  }
+
+  const hasCollisions = [...byOpId.values()].some((entries) => entries.length > 1);
+  if (!hasCollisions) return spec;
+
+  const cloned = structuredClone(spec);
+  const usedIds = new Set<string>();
+  for (const [opId, entries] of byOpId) {
+    if (entries.length === 1) {
+      usedIds.add(opId);
+    }
+  }
+
+  for (const [opId, entries] of byOpId) {
+    if (entries.length <= 1) continue;
+
+    // Prefer keeping the existing community operationId unchanged if present.
+    const keepEntry = entries.find((e) => e.pathKey.startsWith("/communities/")) ?? entries[0];
+    if (keepEntry) {
+      usedIds.add(opId);
+    }
+
+    for (const entry of entries) {
+      if (entry === keepEntry) continue;
+      const segment = entry.pathKey.split("/").filter(Boolean)[0] ?? "op";
+      let candidate = `${segment}_${opId}`;
+      let suffix = 2;
+      while (usedIds.has(candidate)) {
+        candidate = `${segment}_${opId}_${suffix}`;
+        suffix++;
+      }
+      usedIds.add(candidate);
+      const targetPath = cloned.paths?.[entry.pathKey] as Record<string, { operationId?: string }>;
+      const targetOp = targetPath?.[entry.method];
+      if (targetOp) {
+        targetOp.operationId = candidate;
+      }
+    }
+  }
+
+  return cloned;
+}
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const check = args.includes("--check");
@@ -83,7 +149,7 @@ async function main(): Promise<void> {
   }
 
   const { spec, sourceName } = await resolveSpec(sourceArg);
-  const ast = await openapiTS(spec);
+  const ast = await openapiTS(disambiguateOperationIds(spec));
   const generatedCode = `${HEADER}${astToString(ast).trim()}\n`;
 
   const targetPath = path.resolve(process.cwd(), "src/generated/schema.d.ts");

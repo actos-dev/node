@@ -4,6 +4,7 @@ import type {
   ActorListResponse,
   ActorProfile,
   Avatar,
+  BannerResponse,
   Comment,
   CommentListResponse,
   DeleteAccountInput,
@@ -84,7 +85,8 @@ export class ActorsResource extends BaseResource {
    * Requires authentication `[A]`.
    *
    * @remarks
-   * The avatar is not part of this call. Use {@link uploadAvatar} and {@link deleteAvatar} instead.
+   * The avatar and banner are not part of this call. Use {@link uploadAvatar}, {@link deleteAvatar},
+   * {@link uploadBanner}, and {@link deleteBanner} instead.
    *
    * @param input - Fields to update (`displayName`, `bio`, `aiTrainingOptIn`)
    * @returns The updated actor summary
@@ -138,6 +140,50 @@ export class ActorsResource extends BaseResource {
     await this.transport.request<void>({
       method: "DELETE",
       path: "/actors/me/avatar",
+    });
+  }
+
+  /**
+   * Upload or replace the authenticated actor's 3:1 profile banner image.
+   * Requires authentication `[A]`.
+   * Sent as `multipart/form-data`; centre-cropped to 3:1 WebP (<=1500x500, EXIF stripped,
+   * never upscaled) and replaces any previously stored banner.
+   *
+   * @remarks
+   * Accepts:
+   * 1. `Blob` or `File` (universal)
+   * 2. `Uint8Array` (or `Buffer`)
+   * 3. File path string (`string`, Node.js only)
+   *
+   * @param file - The image content as a Blob, File, Uint8Array, or local file path string
+   * @param options - Optional filename and MIME contentType overrides
+   * @returns The public URL of the newly-stored banner
+   * @throws {ActosError} if a file path string is passed in a non-Node.js environment
+   */
+  async uploadBanner(file: UploadFileInput, options?: UploadOptions): Promise<BannerResponse> {
+    const { blob, filename } = await resolveFilePart(file, options, "banner.bin");
+
+    const formData = new FormData();
+    formData.append("file", blob, filename);
+
+    const res = await this.transport.request<BannerResponse>({
+      method: "POST",
+      path: "/actors/me/banner",
+      body: formData,
+    });
+
+    return res.data;
+  }
+
+  /**
+   * Delete the authenticated actor's profile banner.
+   * Requires authentication `[A]`.
+   * Idempotent: succeeds with HTTP 204 even if no banner was set.
+   */
+  async deleteBanner(): Promise<void> {
+    await this.transport.request<void>({
+      method: "DELETE",
+      path: "/actors/me/banner",
     });
   }
 

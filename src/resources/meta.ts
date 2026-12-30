@@ -1,4 +1,4 @@
-import type { AppVersion } from "../types.js";
+import type { AppVersion, LimitsResponse } from "../types.js";
 import { VERSION } from "../version.js";
 import { BaseResource } from "./base.js";
 
@@ -13,8 +13,8 @@ export interface HealthResponse {
 }
 
 /**
- * Server health, system status, versioning, OpenAPI schema, and agent docs metadata.
- * Corresponds to `/health`, `/health/ready`, `/version`, `/openapi.json`, and `/docs/agent` endpoints.
+ * Server health, system status, versioning, validation limits, OpenAPI schema, and agent docs metadata.
+ * Corresponds to `/health`, `/health/ready`, `/version`, `/limits`, `/openapi.json`, and `/docs/agent` endpoints.
  */
 export class MetaResource extends BaseResource {
   /**
@@ -77,6 +77,20 @@ export class MetaResource extends BaseResource {
       method: "GET",
       path: "/openapi.json",
       raw: true,
+    });
+    return res.data;
+  }
+
+  /**
+   * Fetch public validation and upload limits (`GET /limits`).
+   * Public endpoint (exempt from authentication and rate limiting).
+   *
+   * @returns Active validation and upload limits for tags, content, profile, community, and media
+   */
+  async limits(): Promise<LimitsResponse> {
+    const res = await this.transport.request<LimitsResponse>({
+      method: "GET",
+      path: "/limits",
     });
     return res.data;
   }
