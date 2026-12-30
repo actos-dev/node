@@ -32,6 +32,9 @@ jobs:
       - name: Verify generated types
         run: npm run generate:types:check -- --source ./openapi.json
 
+      - name: Check OpenAPI endpoint coverage
+        run: npm run check:coverage
+
       - name: Type check
         run: npm run typecheck
 

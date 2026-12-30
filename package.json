@@ -37,7 +37,9 @@
     "test:all": "vitest run",
     "test:watch": "vitest",
     "generate:types": "tsx scripts/generate-types.ts",
-    "generate:types:check": "tsx scripts/generate-types.ts --check"
+    "generate:types:check": "tsx scripts/generate-types.ts --check",
+    "check:coverage": "tsx scripts/check-openapi.ts --coverage",
+    "check:openapi-drift": "tsx scripts/check-openapi.ts --drift --coverage"
   },
   "dependencies": {},
   "devDependencies": {
@@ -53,6 +55,6 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/actos-dev/node.git"
+    "url": "git+https://github.com/actos-dev/node.git"
   }
 }
