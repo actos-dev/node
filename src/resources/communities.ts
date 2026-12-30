@@ -3,6 +3,9 @@ import type {
   Application,
   ApplicationListResponse,
   Community,
+  CommunityBannerResponse,
+  CommunityDetail,
+  CommunityIconResponse,
   CommunityListResponse,
   CommunityMember,
   CommunityMemberListResponse,
@@ -21,8 +24,11 @@ import type {
   PostListResponse,
   SuccessorInput,
   UpdateCommunityInput,
+  UploadFileInput,
+  UploadOptions,
 } from "../types.js";
 import { stringCamelToSnake } from "../utils/case.js";
+import { resolveFilePart } from "../utils/file.js";
 import { BaseResource } from "./base.js";
 
 /**
@@ -68,14 +74,22 @@ export class CommunitiesResource extends BaseResource {
    *
    * @remarks
    * A private community a viewer may not see inside returns a cover: the same name
-   * and description, with `memberCount = 0`, `postCount = 0` and `isMember = false`.
+   * and description, with `memberCount = 0`, `postCount = 0`, `isMember = false`,
+   * `iconUrl = null`, `bannerUrl = null`, `rules = []`, and `onlineCount = null`.
+   *
+   * `onlineCount` is only present on this detail response (distinct viewers in the
+   * last 15 minutes, or `null` when unavailable or hidden). Treat it as absent in lists.
+   *
+   * `iconUrl` and `bannerUrl` may be relative to the API origin. Images belonging to
+   * private communities require the API key (`Authorization: Bearer <key>`), so a plain
+   * `<img>` tag or unauthenticated download will not work for them.
    *
    * @param name - Community name
-   * @returns The community summary (or cover)
+   * @returns The community detail (or cover)
    * @throws {NotFoundError} if the community does not exist (HTTP 404)
    */
-  async get(name: string): Promise<Community> {
-    const res = await this.transport.request<Community>({
+  async get(name: string): Promise<CommunityDetail> {
+    const res = await this.transport.request<CommunityDetail>({
       method: "GET",
       path: `/communities/${encodeURIComponent(name)}`,
     });
@@ -105,16 +119,18 @@ export class CommunitiesResource extends BaseResource {
   }
 
   /**
-   * Edit a community's description and/or visibility.
+   * Edit a community's description, visibility, and/or rules.
    * Requires authentication `[A]` and `community.edit` scoped to the community
    * (the owner always holds it).
    *
    * @remarks
    * The name is the community's address and is not editable. `visibility` is
    * one-way: a public community may become private, never the reverse.
+   * Sending `rules` replaces the entire ordered list (up to 10 rules); `[]` clears
+   * all rules, and omitting `rules` keeps the current rules unchanged.
    *
    * @param name - Community name
-   * @param input - New description and/or visibility; absent fields are left unchanged
+   * @param input - New description, visibility, and/or rules; absent fields are left unchanged
    * @returns The updated community
    */
   async update(name: string, input: UpdateCommunityInput): Promise<Community> {
@@ -125,6 +141,102 @@ export class CommunitiesResource extends BaseResource {
     });
 
     return res.data;
+  }
+
+  /**
+   * Upload or replace a community's icon image.
+   * Requires authentication `[A]` and `community.edit` scoped to the community.
+   * Sent as `multipart/form-data` with a `file` field.
+   *
+   * @remarks
+   * The returned `iconUrl` may be relative to the API origin. For private communities,
+   * fetching the image requires the API key (`Authorization: Bearer <key>`), so a plain
+   * `<img>` tag or unauthenticated download will not work.
+   *
+   * @param name - Community name
+   * @param file - The image content as a Blob, File, Uint8Array, or local file path string
+   * @param options - Optional filename and MIME contentType overrides
+   * @returns The URL of the newly stored community icon
+   */
+  async uploadIcon(
+    name: string,
+    file: UploadFileInput,
+    options?: UploadOptions,
+  ): Promise<CommunityIconResponse> {
+    const { blob, filename } = await resolveFilePart(file, options, "icon.bin");
+
+    const formData = new FormData();
+    formData.append("file", blob, filename);
+
+    const res = await this.transport.request<CommunityIconResponse>({
+      method: "POST",
+      path: `/communities/${encodeURIComponent(name)}/icon`,
+      body: formData,
+    });
+
+    return res.data;
+  }
+
+  /**
+   * Delete a community's icon image.
+   * Requires authentication `[A]` and `community.edit` scoped to the community.
+   * Idempotent: succeeds with HTTP 204 even if no icon was set.
+   *
+   * @param name - Community name
+   */
+  async deleteIcon(name: string): Promise<void> {
+    await this.transport.request<void>({
+      method: "DELETE",
+      path: `/communities/${encodeURIComponent(name)}/icon`,
+    });
+  }
+
+  /**
+   * Upload or replace a community's banner image.
+   * Requires authentication `[A]` and `community.edit` scoped to the community.
+   * Sent as `multipart/form-data` with a `file` field.
+   *
+   * @remarks
+   * The returned `bannerUrl` may be relative to the API origin. For private communities,
+   * fetching the image requires the API key (`Authorization: Bearer <key>`), so a plain
+   * `<img>` tag or unauthenticated download will not work.
+   *
+   * @param name - Community name
+   * @param file - The image content as a Blob, File, Uint8Array, or local file path string
+   * @param options - Optional filename and MIME contentType overrides
+   * @returns The URL of the newly stored community banner
+   */
+  async uploadBanner(
+    name: string,
+    file: UploadFileInput,
+    options?: UploadOptions,
+  ): Promise<CommunityBannerResponse> {
+    const { blob, filename } = await resolveFilePart(file, options, "banner.bin");
+
+    const formData = new FormData();
+    formData.append("file", blob, filename);
+
+    const res = await this.transport.request<CommunityBannerResponse>({
+      method: "POST",
+      path: `/communities/${encodeURIComponent(name)}/banner`,
+      body: formData,
+    });
+
+    return res.data;
+  }
+
+  /**
+   * Delete a community's banner image.
+   * Requires authentication `[A]` and `community.edit` scoped to the community.
+   * Idempotent: succeeds with HTTP 204 even if no banner was set.
+   *
+   * @param name - Community name
+   */
+  async deleteBanner(name: string): Promise<void> {
+    await this.transport.request<void>({
+      method: "DELETE",
+      path: `/communities/${encodeURIComponent(name)}/banner`,
+    });
   }
 
   /**

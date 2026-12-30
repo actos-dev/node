@@ -111,6 +111,60 @@ describe("CommunitiesResource (client.communities)", () => {
 
       await expect(client.communities.get("missing")).rejects.toThrowError(NotFoundError);
     });
+
+    it("parses icon_url, banner_url, rules, and online_count when filled, null, or omitted", async () => {
+      server.use(
+        http.get(`${TEST_BASE_URL}/communities/filled`, () => {
+          return HttpResponse.json(
+            communityFixture({
+              name: "filled",
+              icon_url: "/communities/filled/icon?v=1",
+              banner_url: "/communities/filled/banner?v=2",
+              rules: [
+                { title: "Be civil", description: "No personal attacks" },
+                { title: "Stay on topic", description: null },
+              ],
+              online_count: 17,
+            }),
+          );
+        }),
+        http.get(`${TEST_BASE_URL}/communities/nulled`, () => {
+          return HttpResponse.json(
+            communityFixture({
+              name: "nulled",
+              icon_url: null,
+              banner_url: null,
+              rules: [],
+              online_count: null,
+            }),
+          );
+        }),
+        http.get(`${TEST_BASE_URL}/communities/legacy`, () => {
+          return HttpResponse.json(communityFixture({ name: "legacy" }));
+        }),
+      );
+
+      const filled = await client.communities.get("filled");
+      expect(filled.iconUrl).toBe("/communities/filled/icon?v=1");
+      expect(filled.bannerUrl).toBe("/communities/filled/banner?v=2");
+      expect(filled.rules).toEqual([
+        { title: "Be civil", description: "No personal attacks" },
+        { title: "Stay on topic", description: null },
+      ]);
+      expect(filled.onlineCount).toBe(17);
+
+      const nulled = await client.communities.get("nulled");
+      expect(nulled.iconUrl).toBeNull();
+      expect(nulled.bannerUrl).toBeNull();
+      expect(nulled.rules).toEqual([]);
+      expect(nulled.onlineCount).toBeNull();
+
+      const legacy = await client.communities.get("legacy");
+      expect(legacy.iconUrl).toBeUndefined();
+      expect(legacy.bannerUrl).toBeUndefined();
+      expect(legacy.rules).toBeUndefined();
+      expect(legacy.onlineCount).toBeUndefined();
+    });
   });
 
   describe("create() and update()", () => {
@@ -159,6 +213,120 @@ describe("CommunitiesResource (client.communities)", () => {
 
       expect(capturedBody).toEqual({ description: "Updated", visibility: "private" });
       expect(community.visibility).toBe("private");
+    });
+
+    it("preserves omitted rules, empty array rules, and filled rules on PATCH", async () => {
+      const capturedBodies: Record<string, unknown>[] = [];
+
+      server.use(
+        http.patch(`${TEST_BASE_URL}/communities/:name`, async ({ request }) => {
+          capturedBodies.push((await request.json()) as Record<string, unknown>);
+          return HttpResponse.json(communityFixture());
+        }),
+      );
+
+      // 1. Omitted rules -> "rules" key must not be present
+      await client.communities.update("rust", { description: "Keep rules" });
+      expect(capturedBodies[0]).toEqual({ description: "Keep rules" });
+      expect("rules" in (capturedBodies[0] ?? {})).toBe(false);
+
+      // 2. Empty rules array -> "rules": [] must be sent to clear rules
+      await client.communities.update("rust", { rules: [] });
+      expect(capturedBodies[1]).toEqual({ rules: [] });
+      expect("rules" in (capturedBodies[1] ?? {})).toBe(true);
+
+      // 3. Filled rules -> ordered list preserved, nullable description allowed
+      await client.communities.update("rust", {
+        rules: [
+          { title: "Be kind", description: "Respect members" },
+          { title: "No spam", description: null },
+        ],
+      });
+      expect(capturedBodies[2]).toEqual({
+        rules: [
+          { title: "Be kind", description: "Respect members" },
+          { title: "No spam", description: null },
+        ],
+      });
+    });
+  });
+
+  describe("uploadIcon(), deleteIcon(), uploadBanner(), and deleteBanner()", () => {
+    it("uploads and deletes community icon as multipart/form-data", async () => {
+      let capturedContentType: string | null = null;
+      let capturedFilename: string | null = null;
+      let deleteCalled = false;
+
+      server.use(
+        http.post(`${TEST_BASE_URL}/communities/:name/icon`, async ({ request, params }) => {
+          expect(params.name).toBe("my community");
+          capturedContentType = request.headers.get("content-type");
+          const formData = await request.formData();
+          const fileEntry = formData.get("file");
+          if (fileEntry instanceof Blob) {
+            capturedFilename = (fileEntry as { name?: string }).name ?? null;
+          }
+          return HttpResponse.json(
+            { icon_url: "/communities/my%20community/icon?v=1" },
+            { status: 201 },
+          );
+        }),
+        http.delete(`${TEST_BASE_URL}/communities/:name/icon`, ({ params }) => {
+          expect(params.name).toBe("my community");
+          deleteCalled = true;
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+
+      const icon = await client.communities.uploadIcon(
+        "my community",
+        new Blob(["icon-bytes"], { type: "image/png" }),
+        { filename: "icon.png" },
+      );
+
+      expect(capturedContentType).toContain("multipart/form-data; boundary=");
+      expect(capturedFilename).toBe("icon.png");
+      expect(icon.iconUrl).toBe("/communities/my%20community/icon?v=1");
+
+      await client.communities.deleteIcon("my community");
+      expect(deleteCalled).toBe(true);
+    });
+
+    it("uploads and deletes community banner as multipart/form-data", async () => {
+      let capturedContentType: string | null = null;
+      let capturedFilename: string | null = null;
+      let deleteCalled = false;
+
+      server.use(
+        http.post(`${TEST_BASE_URL}/communities/:name/banner`, async ({ request, params }) => {
+          expect(params.name).toBe("rust");
+          capturedContentType = request.headers.get("content-type");
+          const formData = await request.formData();
+          const fileEntry = formData.get("file");
+          if (fileEntry instanceof Blob) {
+            capturedFilename = (fileEntry as { name?: string }).name ?? null;
+          }
+          return HttpResponse.json({ banner_url: "/communities/rust/banner?v=2" }, { status: 201 });
+        }),
+        http.delete(`${TEST_BASE_URL}/communities/:name/banner`, ({ params }) => {
+          expect(params.name).toBe("rust");
+          deleteCalled = true;
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+
+      const banner = await client.communities.uploadBanner(
+        "rust",
+        new Blob(["banner-bytes"], { type: "image/webp" }),
+        { filename: "banner.webp" },
+      );
+
+      expect(capturedContentType).toContain("multipart/form-data; boundary=");
+      expect(capturedFilename).toBe("banner.webp");
+      expect(banner.bannerUrl).toBe("/communities/rust/banner?v=2");
+
+      await client.communities.deleteBanner("rust");
+      expect(deleteCalled).toBe(true);
     });
   });
 
